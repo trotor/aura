@@ -10,6 +10,7 @@ kenttiä) ilman mainintaa siitä.
 
 from __future__ import annotations
 
+import asyncio
 import sqlite3
 from collections.abc import Iterator
 from typing import Any
@@ -19,6 +20,8 @@ import jsonschema
 import pytest
 from fastmcp import Client
 
+from aura import availability, extensions
+from aura.availability import ResourceStatus
 from aura.database import init_db, upsert_dataset
 from aura.models import Dataset, Resource
 from aura.server import apply_tool_profile, mcp, reset_tool_profile
@@ -171,3 +174,125 @@ def test_ensimmainen_virke_lyhennetaan_sanarajalla() -> None:
     out = _first_sentence(long)
     assert len(out) <= 160 and out.endswith("…")
     assert _first_sentence("") == ""
+
+
+# --- Elävä saatavuus ja arkistokopiot --------------------------------------
+
+DEAD = "https://kuollut.example.fi/tiedostot"
+
+
+@pytest.fixture()
+def ostot(public: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch) -> sqlite3.Connection:
+    """Neljä vuosiresurssia: kolme kuolleella isännällä, yksi toimiva."""
+    upsert_dataset(
+        public,
+        Dataset(
+            id="ostot",
+            name="ostot",
+            title="Kaupungin ostot",
+            source="avoindata.fi",
+            resources=[
+                *(
+                    Resource(
+                        id=f"o{y}",
+                        name=f"Ostot {y}",
+                        format="XLSX",
+                        url=f"{DEAD}/ostot_{y}.xlsx.zip",
+                    )
+                    for y in (2021, 2022, 2023)
+                ),
+                Resource(
+                    id="o2024",
+                    name="Ostot 2024",
+                    format="XLSX",
+                    url="https://elava.example.fi/ostot_2024.xlsx.zip",
+                ),
+            ],
+        ),
+    )
+    public.commit()
+    monkeypatch.setenv("AURA_LIVE_AVAILABILITY", "1")
+
+    async def fake_check(items: list[tuple[str, str | None]], **_: Any) -> list[ResourceStatus]:
+        return [
+            ResourceStatus(available=False, reason="aikakatkaisu", host="kuollut.example.fi")
+            if "kuollut" in url
+            else ResourceStatus(available=True, status_code=200, host="elava.example.fi")
+            for url, _fmt in items
+        ]
+
+    monkeypatch.setattr(availability, "check_resources", fake_check)
+    return public
+
+
+async def test_vastaamattomat_resurssit_merkitaan_ja_huomautetaan(
+    ostot: sqlite3.Connection,
+) -> None:
+    data, lines = await _inspect("ostot")
+
+    assert [r["available"] for r in data["resources"]] == [False, False, False, True]
+    assert data["resources"][0]["unavailable_reason"] == "aikakatkaisu"
+    assert data["availability"]["method"] == "live"
+    assert (data["availability"]["checked"], data["availability"]["available"]) == (4, 1)
+    note = next(n for n in data["notes"] if "eivät vastanneet" in n)
+    assert note.startswith("Resurssit 0–2 eivät vastanneet (kuollut.example.fi: aikakatkaisu)")
+    assert "osin saatavilla (1/4 resurssia" in lines[-1]
+
+
+async def test_arkistokopio_liitetaan_vain_vastaamattomille(
+    ostot: sqlite3.Connection,
+) -> None:
+    asked: list[list[int]] = []
+
+    def hook(conn: Any, dataset: dict[str, Any], resources: list[dict[str, Any]]) -> dict[int, Any]:
+        asked.append([r["index"] for r in resources])
+        return {
+            r["index"]: {
+                "url": f"https://web.archive.org/web/20241005000000id_/{r['url']}",
+                "captured_at": "2024-10-05",
+                "source": "Internet Archive",
+            }
+            for r in resources
+        }
+
+    extensions.register("inspect_dataset.archived_copies", hook)
+    try:
+        data, lines = await _inspect("ostot")
+    finally:
+        extensions.clear("inspect_dataset.archived_copies")
+
+    assert lines[-1].endswith("arkistokopio 3 resurssille.")
+    assert asked == [[0, 1, 2]]
+    assert data["resources"][2]["archived"]["captured_at"] == "2024-10-05"
+    assert data["resources"][3].get("archived") is None
+    assert any("Arkistokopio löytyi 3 resurssille (Internet Archive)" in n for n in data["notes"])
+
+
+async def test_arkistokoukun_vika_ei_kaada_vastausta(
+    ostot: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def slow(**_: Any) -> dict[int, Any]:
+        await asyncio.sleep(5)
+        return {}
+
+    def broken_url(**_: Any) -> dict[int, Any]:
+        return {0: {"url": "javascript:alert(1)", "captured_at": "x", "source": "x"}}
+
+    monkeypatch.setattr(availability, "ARCHIVE_DEADLINE_SECONDS", 0.05)
+    extensions.register("inspect_dataset.archived_copies", slow)
+    extensions.register("inspect_dataset.archived_copies", broken_url)
+    try:
+        data, _ = await _inspect("ostot")
+    finally:
+        extensions.clear("inspect_dataset.archived_copies")
+
+    assert all(r.get("archived") is None for r in data["resources"])
+
+
+async def test_ilman_elavaa_tarkistusta_kaytetaan_tallennettua(
+    public: sqlite3.Connection,
+) -> None:
+    data, _ = await _inspect("hsy-no2")
+
+    assert data["availability"]["method"] == "stored"
+    assert all(r.get("available") is None for r in data["resources"])

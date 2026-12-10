@@ -13,6 +13,7 @@ import json
 import re
 import sqlite3
 import urllib.parse
+from datetime import UTC, datetime
 from typing import Any
 
 from fastmcp import Context
@@ -20,6 +21,7 @@ from fastmcp.tools import ToolResult
 from pydantic import Field
 
 import aura.server as _server
+from aura import availability as live
 from aura import extensions
 from aura.constants import parse_json_list
 from aura.database import get_dataset, get_latest_enrichments, get_resource_schema, get_source
@@ -54,12 +56,28 @@ class DatasetInfo(Model):
     access_level: str = "open"
 
 
+class ArchivedCopy(Model):
+    url: str
+    captured_at: str = ""
+    source: str = ""
+
+
 class ResourceInfo(Model):
     index: int
     name: str = ""
     format: str = ""
     url: str = ""
     queryable: bool = False
+    available: bool | None = Field(
+        default=None,
+        description="Vastasiko osoite tarkistuksessa juuri nyt; puuttuu jos ei tiedetä",
+    )
+    unavailable_reason: str | None = Field(
+        default=None, description="Miksi osoite ei vastannut tai jäi tarkistamatta"
+    )
+    archived: ArchivedCopy | None = Field(
+        default=None, description="Arkistokopio vastaamattomalle resurssille (laajennus)"
+    )
 
 
 class FieldInfo(Model):
@@ -78,7 +96,11 @@ class InspectResult(Envelope):
     quality: dict[str, float] | None = Field(
         default=None, description="Laatupisteet 0–100 dimensioittain"
     )
-    availability: dict[str, Any] | None = None
+    availability: dict[str, Any] | None = Field(
+        default=None,
+        description="checked/available/last_checked; method=live (tarkistettu nyt) "
+        "tai stored (tallennettu tarkistus)",
+    )
     enrichments: dict[str, str] = Field(
         default_factory=dict, description="Tutkimuksessa kirjatut lisätiedot kentittäin"
     )
@@ -234,13 +256,31 @@ async def inspect_dataset(dataset_id: str, ctx: Context | None = None) -> ToolRe
     scores = get_quality_scores(conn, ds_id)
     quality = {k: round(float(v["score"]), 1) for k, v in scores.items()} if scores else None
 
-    health = get_dataset_health(conn, ds_id)
     availability = None
-    if health:
+    statuses = await live.assess_dataset(
+        conn, d, all_resources, formats=[r.format for r in resources]
+    )
+    if statuses is not None:
+        for res, status in zip(resources, statuses, strict=False):
+            res.available = status.available
+            res.unavailable_reason = status.reason or None
+            if status.archived:
+                res.archived = ArchivedCopy(**status.archived)
+        known = [s for s in statuses if s.available is not None]
+        if known:
+            availability = {
+                "checked": len(known),
+                "available": sum(1 for s in known if s.available),
+                "last_checked": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S"),
+                "method": "live",
+            }
+        notes.extend(live.unavailable_notes(statuses))
+    if availability is None and (health := get_dataset_health(conn, ds_id)):
         availability = {
             "checked": len(health),
             "available": sum(1 for h in health if h["is_available"]),
             "last_checked": max((h.get("checked_at") or "" for h in health), default=""),
+            "method": "stored",
         }
 
     enrichments: dict[str, str] = {}
@@ -298,5 +338,7 @@ async def inspect_dataset(dataset_id: str, ctx: Context | None = None) -> ToolRe
         facts.append(f"laatu {quality['overall']:.0f}/100")
     if avail := _availability_text(availability):
         facts.append(avail)
+    if archived := sum(1 for r in resources if r.archived):
+        facts.append(f"arkistokopio {archived} resurssille")
     summary.append(", ".join(facts) + ".")
     return respond(payload, summary)
