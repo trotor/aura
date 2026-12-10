@@ -417,10 +417,26 @@ async def query_source(
             table = await fetch.fetch_json(url, filters, max_rows, conn)
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
+        # 401/403 eivät kerro että aineisto puuttuu: lähde voi torjua juuri
+        # tämän palvelimen (CDN:n palvelinosoite-esto antaa 403 kaikkiin
+        # polkuihin), vaikka sama osoite toimii käyttäjän omalta koneelta.
+        hint = None
+        if code == 403:
+            error_code = "source_refused"
+            hint = (
+                "Lähde torjui tämän palvelimen pyynnön. Moni lähde estää "
+                f"palvelinosoitteita, vaikka aineisto on julkinen: hae suoraan {url}"
+            )
+        elif code == 401:
+            error_code = "auth_required"
+            hint = f"Lähde vaatii tunnistautumisen. Aineiston tiedot: {url}"
+        else:
+            error_code = "rate_limited" if code == 429 else "http_error"
         return fail(
             QuerySourceResult,
-            "rate_limited" if code == 429 else "http_error",
+            error_code,
             f"Lähde vastasi HTTP {code}.",
+            hint=hint,
             dataset_id=ds_id,
             resource=res_ref,
             protocol=protocol,
