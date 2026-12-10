@@ -387,6 +387,33 @@ def _csv_preview(text: str, max_rows: int) -> dict[str, Any]:
     }
 
 
+@router.get("/availability/{dataset_id:path}")
+async def dataset_availability(request: Request, dataset_id: str) -> dict[str, Any]:
+    """Aineiston resurssien saatavuus juuri nyt (aineistosivun merkinnät).
+
+    Tarkistaa vain katalogin omat osoitteet, ja tulokset ovat välimuistissa
+    (``aura.availability``), joten reitti ei toimi välityspalvelimena.
+    """
+    from aura import availability
+    from aura.database import get_dataset
+
+    conn = get_db(request)
+    dataset = get_dataset(conn, dataset_id)
+    if dataset is None:
+        raise HTTPException(status_code=404, detail="Aineistoa ei löytynyt")
+    resources = dataset.get("resources", [])
+    statuses = await availability.assess_dataset(
+        conn, dataset, resources, formats=[resource_format(r) for r in resources]
+    )
+    if statuses is None:
+        return {"resources": []}
+    return {
+        "resources": [
+            {"id": r.get("id"), **s.as_dict()} for r, s in zip(resources, statuses, strict=False)
+        ]
+    }
+
+
 @router.get("/preview/{resource_id}")
 async def preview_resource(
     request: Request,

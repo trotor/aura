@@ -83,7 +83,7 @@
             </thead>
             <tbody>
                 {% for r in resources %}
-                <tr>
+                <tr data-resource-id="{{ r.id }}">
                     <td>
                         {% if r.url %}
                         <a href="{{ r.url | safe_href }}" target="_blank" rel="noopener">
@@ -139,6 +139,34 @@
 
 {% block scripts %}
 <script>
+// Saatavuus. Latauslinkit osoittavat julkaisijan palvelimelle, joka voi olla
+// poissa käytöstä vaikka katalogi osoittaa siihen yhä. Tila haetaan
+// taustalla; virheessä sivu jää ennalleen.
+fetch("/api/availability/" + encodeURIComponent({{ dataset.id | tojson }}))
+    .then(function(r) { return r.ok ? r.json() : {resources: []}; })
+    .then(function(data) {
+        (data.resources || []).forEach(function(res) {
+            if (res.available !== false) return;
+            const row = document.querySelector('tr[data-resource-id="' + CSS.escape(res.id) + '"]');
+            const cell = row && row.querySelector("td");
+            if (!cell) return;
+            const badge = document.createElement("small");
+            badge.className = "unavailable";
+            badge.textContent = " — ei vastaa" + (res.reason ? " (" + res.reason + ")" : "");
+            cell.appendChild(badge);
+            if (res.archived && /^https:\/\//.test(res.archived.url)) {
+                const link = document.createElement("a");
+                link.href = res.archived.url;
+                link.target = "_blank";
+                link.rel = "noopener";
+                link.textContent = "arkistokopio" + (res.archived.captured_at ? " (" + res.archived.captured_at + ")" : "");
+                cell.appendChild(document.createElement("br"));
+                cell.appendChild(link);
+            }
+        });
+    })
+    .catch(function() {});
+
 // Esikatselu. Vastaus on kolmannen osapuolen dataa, joten se haetaan
 // fetch()-kutsulla ja jokainen kenttä escapataan. Aiempi htmx-toteutus
 // sijoitti JSON-vastauksen raakana innerHTML:ään ennen muotoilua (8.10.2026).

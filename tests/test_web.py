@@ -626,3 +626,46 @@ class TestKohinaEiLinkiksi:
         body = client.get("/search/results?q=testidatasetti").text
         assert 'href="/avainsana/avoindata.fi"' not in body
         assert body.index('href="/avainsana/testi"') < body.index("avoindata.fi")
+
+
+class TestAvailabilityApi:
+    """Aineistosivun saatavuusmerkinnät: /api/availability/{dataset_id}.
+
+    Sivun latauslinkit osoittavat julkaisijan palvelimelle. Kun palvelin ei
+    vastaa, käyttäjä ei näe sitä ennen kuin on kokeillut linkkiä — sivu
+    hakee siksi tilan taustalla ja merkitsee vastaamattomat linkit.
+    """
+
+    def test_palauttaa_tilan_resursseittain(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from aura import availability
+        from aura.availability import ResourceStatus
+
+        monkeypatch.setenv("AURA_LIVE_AVAILABILITY", "1")
+
+        async def fake_check(
+            items: list[tuple[str, str | None]], **_: object
+        ) -> list[ResourceStatus]:
+            return [ResourceStatus(available=False, reason="aikakatkaisu", host="example.com")]
+
+        monkeypatch.setattr(availability, "check_resources", fake_check)
+        resp = client.get("/api/availability/test-ds-1")
+
+        assert resp.status_code == 200
+        assert resp.json() == {
+            "resources": [{"id": "res-1", "available": False, "reason": "aikakatkaisu"}]
+        }
+
+    def test_pois_paalta_palauttaa_tyhjan(self, client: TestClient) -> None:
+        resp = client.get("/api/availability/test-ds-1")
+        assert resp.status_code == 200
+        assert resp.json() == {"resources": []}
+
+    def test_tuntematon_aineisto(self, client: TestClient) -> None:
+        assert client.get("/api/availability/ei-ole").status_code == 404
+
+    def test_sivu_merkitsee_resurssirivit(self, client: TestClient) -> None:
+        html = client.get("/dataset/test-ds-1").text
+        assert 'data-resource-id="res-1"' in html
+        assert "/api/availability/" in html
