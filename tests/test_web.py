@@ -338,6 +338,20 @@ class TestWmsWfsApi:
             data = client.get("/api/preview/res-aloite").json()
         assert data["type"] == "error"
 
+    def test_preview_403_kertoo_torjunnan(self, client: TestClient) -> None:
+        # Lähde voi torjua palvelimen osoitteen (CDN-esto), vaikka linkki toimii
+        # käyttäjän selaimessa: viestin on sanottava se eikä pelkkä koodi.
+        import httpx
+
+        def blocked(**kw: object) -> httpx.AsyncClient:
+            return httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(403)))
+
+        with patch("aura.web.routes.api.public_client", blocked):
+            data = client.get("/api/preview/res-2").json()
+        assert data["type"] == "error"
+        assert "torjui" in data["message"]
+        assert "selaimessa" in data["message"]
+
     def test_preview_max_rows_100(self, client: TestClient) -> None:
         # Verify max_rows=100 is accepted (was 50 before)
         resp = client.get("/api/preview/res-1?max_rows=100")

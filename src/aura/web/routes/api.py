@@ -457,11 +457,16 @@ async def preview_resource(
 
             return _json_preview(data, max_rows)
         except httpx.HTTPStatusError as e:
-            return {
-                "type": "error",
-                "message": f"Palvelin palautti virheen {e.response.status_code}",
-                "url": url,
-            }
+            code = e.response.status_code
+            message = f"Palvelin palautti virheen {code}"
+            if code in (401, 403):
+                # Lähde voi torjua palvelimen osoitteen, vaikka linkki toimii
+                # käyttäjän omassa selaimessa (CDN:n palvelinosoite-esto).
+                message = (
+                    f"Lähde torjui esikatselupalvelimen pyynnön (HTTP {code}). "
+                    "Avaa resurssin linkki suoraan selaimessa."
+                )
+            return {"type": "error", "message": message, "url": url}
         except Exception as e:
             msg = str(e)
             # Tee httpx-virheilmoituksista luettavampia
