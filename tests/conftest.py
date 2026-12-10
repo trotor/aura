@@ -20,3 +20,11 @@ def _nollaa_tyokaluprofiili() -> Iterator[None]:
     from aura.server import mcp, reset_tool_profile
 
     reset_tool_profile(mcp)
+
+
+@pytest.fixture(autouse=True)
+def _elava_saatavuus_pois(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Elävä saatavuustarkistus pois oletuksena: testit eivät saa tehdä
+    verkkopyyntöjä katalogin osoitteisiin. Tarkistusta testataan erikseen
+    (test_availability.py) ja kytketään päälle siellä missä sitä tarvitaan."""
+    monkeypatch.setenv("AURA_LIVE_AVAILABILITY", "0")

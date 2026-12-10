@@ -111,18 +111,20 @@ Kolme profiilia (`AURA_TOOL_PROFILE`): **public** (oletus, datan käyttäjä, `/
 | Työkalu | Kuvaus |
 |---------|--------|
 | `find_data(query, region, ...)` | Aineistohaku kaikilla suodattimilla; `indicators`-kenttä jos laajennus tuntee tunnusluvun |
-| `inspect_dataset(dataset_id)` | Kuvaus, resurssit, kentät, laatu, saatavuus, resepti (laajennus) |
+| `inspect_dataset(dataset_id)` | Kuvaus, resurssit, kentät, laatu, saatavuus (elävä tarkistus), resepti ja arkistokopiot (laajennus) |
 | `query_source(dataset_id, filters, area, ...)` | Rivit lähteestä: PxWeb, WFS, FMI stored query, OData, CSV, JSON + provenance |
 | `area_snapshot(region)` | Alueen tunnistus, hierarkia, tunnukset, datatarjonta; `key_figures` (laajennus) |
 | `find_related(dataset_id)` | Samankaltaiset aineistot |
 
 Jokaisella julkisella työkalulla on `outputSchema`, ja `tests/test_surface.py` validoi oikean vastauksen sitä vasten. Uusi julkinen työkalu: `@mcp.tool(tags={"public"}, output_schema=schema_of(Malli))`, palauta `aura.responses.respond(payload, yhteenveto)` ja virheet `fail(...)`:lla. Julkisessa profiilissa enintään 8 työkalua, ohjeteksti alle 1 500 merkkiä.
 
-Laajennuspisteet (`aura.extensions`): `find_data.indicators`, `inspect_dataset.recipe`, `area_snapshot.key_figures` ja `add_instructions()`.
+Laajennuspisteet (`aura.extensions`): `find_data.indicators`, `inspect_dataset.recipe`, `inspect_dataset.archived_copies`, `area_snapshot.key_figures` ja `add_instructions()`.
+
+Resurssien saatavuus (`aura.availability`): `inspect_dataset` ja aineistosivun `/api/availability/{id}` tarkistavat näytetyn aineiston resurssit kysyttäessä (isäntä kerrallaan, aikaraja 6 s, välimuisti 10 min, ei kirjoita kantaan). Vain yhteysvirhe ja 404/410/5xx tarkoittavat "ei saatavilla"; 401/403/429 ja hidas vastaus jäävät tilaan "ei tiedetä". `AURA_LIVE_AVAILABILITY=0` palauttaa tallennetut tarkistukset; testit ajetaan sillä (`tests/conftest.py`).
 
 Aluetunnisteet tulkitaan aina `aura.areas.resolve_area()`:lla (nimi fi/sv taivutettuna, kuntakoodi, `KU837`, `MK06`, postinumero, lakkautettu kunta → seuraaja).
 
-**Laatuprofiili** (tagi `quality`, oma palvelin `build_quality_server()`): `quality_summary`, `metadata_gaps`, `availability_report` + `find_data`, `inspect_dataset`, `log_finding`, `list_findings`. Ei kirjoittavia työkaluja eikä `health_check`ia — saatavuus luetaan tallennetuista tarkistuksista (`tests/test_laatu.py`). Read-only-tilassa myös `log_finding`/`list_findings` poistetaan (`SESSION_MEMORY_TOOL_NAMES`): tilattomassa HTTP:ssä istuntotunniste on asiakkaan oma otsake.
+**Laatuprofiili** (tagi `quality`, oma palvelin `build_quality_server()`): `quality_summary`, `metadata_gaps`, `availability_report` + `find_data`, `inspect_dataset`, `log_finding`, `list_findings`. Ei kirjoittavia työkaluja eikä `health_check`ia — `availability_report` lukee tallennetut tarkistukset (`tests/test_laatu.py`), `inspect_dataset` tarkistaa yhden aineiston resurssit elävästi kirjoittamatta mitään. Read-only-tilassa myös `log_finding`/`list_findings` poistetaan (`SESSION_MEMORY_TOOL_NAMES`): tilattomassa HTTP:ssä istuntotunniste on asiakkaan oma otsake.
 
 Ulkoiset pyynnöt käyttäjän antamiin tai katalogin osoitteisiin tehdään `aura.net.public_client`illa (vain julkiset osoitteet, myös uudelleenohjauksissa) ja `read_capped`illa (kokoraja).
 

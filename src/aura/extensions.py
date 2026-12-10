@@ -22,6 +22,13 @@ Koukut:
 ``area_snapshot.key_figures(conn, area) -> list[dict]``
     Alueen tunnusluvut arvoineen ja lähteineen.
 
+``inspect_dataset.archived_copies(conn, dataset, resources) -> dict[int, dict]``
+    Arkistokopiot resursseille, jotka eivät vastanneet elävässä
+    tarkistuksessa. ``resources`` on lista ``{"index", "url", "format"}``;
+    paluuarvo on ``index → {"url", "captured_at", "source"}``. Kutsutaan
+    vain kun jokin resurssi ei vastannut, ja aikarajan kanssa
+    (``aura.availability.ARCHIVE_DEADLINE_SECONDS``).
+
 Koukun poikkeus kirjataan lokiin eikä kaada työkalua: laajennuksen vika ei
 saa viedä katalogivastausta mukanaan.
 """
@@ -34,7 +41,14 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-HOOKS = frozenset({"find_data.indicators", "inspect_dataset.recipe", "area_snapshot.key_figures"})
+HOOKS = frozenset(
+    {
+        "find_data.indicators",
+        "inspect_dataset.recipe",
+        "area_snapshot.key_figures",
+        "inspect_dataset.archived_copies",
+    }
+)
 
 _registry: dict[str, list[Callable[..., Any]]] = {name: [] for name in HOOKS}
 
