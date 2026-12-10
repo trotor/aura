@@ -242,6 +242,28 @@ def dataset_lemma_text(row: sqlite3.Row) -> str:
     return lemmatize_text(" ".join(parts))
 
 
+def index_dataset_lemmas(conn: sqlite3.Connection, dataset_id: str) -> None:
+    """Päivitä yhden aineiston perusmuodot tallennuksen yhteydessä.
+
+    Lukee juuri tallennetun rivin, jotta perusmuodot lasketaan samasta
+    tekstistä kuin ``index_lemmas``. Kirjoittaa vain jos tulos muuttui:
+    jokainen ``lemmas``-päivitys laukaisee FTS-triggerin. Ei commitoi —
+    kutsuja (``upsert_dataset``) hallitsee transaktion.
+    """
+    if not LEMMATIZER_AVAILABLE:
+        return
+    row = conn.execute(
+        "SELECT rowid, lemmas, title_fi, title, notes_fi, notes, organization_title, "
+        "keywords_fi, geographical_coverage FROM datasets WHERE id = ?",
+        (dataset_id,),
+    ).fetchone()
+    if row is None:
+        return
+    text = dataset_lemma_text(row)
+    if text != (row["lemmas"] or ""):
+        conn.execute("UPDATE datasets SET lemmas = ? WHERE rowid = ?", (text, row["rowid"]))
+
+
 def index_lemmas(conn: sqlite3.Connection, *, batch_size: int = 500) -> int:
     """Populoi datasets.lemmas koko korpukselle.
 
