@@ -45,9 +45,12 @@ BaseHarvester (base.py)
 │   (englanninkieliset otsikot haetaan /en/-puusta samalla polulla)
 ├── StaticHarvester (static.py) — konfiguraatiopohjainen, ei API-kutsuja
 │   ├── FinaviaHarvester (finavia.py) — lentoliikennetilastot (XLSX)
+│   ├── FinlexHarvester (finlex.py) — Finlexin avoimen datan REST-rajapinta
+│   ├── FluentOutdoorsHarvester (fluentoutdoors.py) — latujen kunnossapito ja latukoneiden seuranta kunnittain
 │   ├── GtkHarvester (gtk.py)
 │   ├── KirjastotHarvester (kirjastot.py) — kirjastotilastot (XLS, vuodet sivulta) ja Kirkanta API v4
 │   ├── KunnatHarvester (kunnat.py) — 36 kunnan WMS/WFS/ArcGIS
+│   ├── LajitietokeskusHarvester (lajitietokeskus.py) — Lajitietokeskuksen (FinBIF) tietovarannot
 │   ├── LipasHarvester (lipas.py) — Jyväskylän yliopisto liikuntapaikat
 │   ├── LukeKarttaHarvester (luke_kartta.py)
 │   ├── MetsakeskusHarvester (metsakeskus.py)
@@ -55,8 +58,10 @@ BaseHarvester (base.py)
 │   ├── OvertureHarvester (overture.py)
 │   ├── PaituliHarvester (paituli.py) — CSC:n paikkatietopalvelu
 │   ├── PrhHarvester (prh.py) — YTJ-yrityshaku ja koodistot (bulk tulee avoindata.fi:stä)
+│   ├── PtvHarvester (ptv.py) — Suomi.fi-palvelutietovaranto
 │   ├── RuokavirastoHarvester (ruokavirasto.py)
 │   ├── StatfinGeoHarvester (statfin_geo.py)
+│   ├── SmartSmearHarvester (smartsmear.py) — SmartSMEAR-mittausasemat
 │   ├── StukHarvester (stuk.py) — Säteilyturvakeskus
 │   ├── TaustakartatHarvester (taustakartat.py)
 │   ├── TulospalveluHarvester (tulospalvelu.py) — oikeusministeriön vaalitulokset
@@ -69,6 +74,8 @@ BaseHarvester (base.py)
 ├── FmiHarvester (fmi.py) — WFS stored queries XML
 ├── KelastoHarvester (kelasto.py) — Kelaston raportit Tietotarjottimen artikkelista
 ├── KoodistotHarvester (koodistot.py) — Suomi.fi-koodistot
+├── LipasApiHarvester (lipas_api.py) — LIPAS REST API v2, liikuntapaikat tyypeittäin
+├── PaikkatietoikkunaHarvester (paikkatietoikkuna.py) — Paikkatietoikkunan karttatasot
 ├── PohtivaHarvester (pohtiva.py) — puolueohjelmat (Tietoarkisto)
 ├── SanastotHarvester (sanastot.py) — Suomi.fi-sanastot
 ├── SotkanetHarvester (sotkanet.py) — THL Sotkanet REST API
