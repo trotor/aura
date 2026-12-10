@@ -14,7 +14,7 @@ from typing import Any
 from aura.constants import parse_json_list
 from aura.decompound import load_lexicon
 from aura.dedup import deduplicate
-from aura.lemmatize import build_fts_query
+from aura.lemmatize import build_fts_query, index_dataset_lemmas
 from aura.models import Dataset
 from aura.size_estimator import parse_file_size
 
@@ -522,6 +522,11 @@ def _upsert_dataset_inner(conn: sqlite3.Connection, dataset: Dataset) -> None:
             dataset.estimated_size_bytes,
         ),
     )
+
+    # Perusmuodot samalla kertaa: muuten uudelleen kerätyn aineiston
+    # perusmuodot jäävät vanhan sisällön mukaisiksi ja uudelta puuttuvat,
+    # kunnes index_lemmas ajetaan koko korpukselle.
+    index_dataset_lemmas(conn, dataset.id)
 
     # Upsert resurssit: päivitä olemassaolevat, poista vain poistetut
     new_ids = {r.id for r in dataset.resources}
