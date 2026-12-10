@@ -220,3 +220,68 @@ def test_elava_tarkistus_pois_ymparistomuuttujalla(monkeypatch: pytest.MonkeyPat
     assert availability.live_enabled() is False
     monkeypatch.setenv("AURA_LIVE_AVAILABILITY", "1")
     assert availability.live_enabled() is True
+
+
+# --- Väärät hälytykset: vain yhteyden puuttuminen on "isäntä ei vastaa" -----
+
+
+async def test_lukuaikakatkaisu_ei_ole_kuollut_isanta() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if "hidas" in request.url.path:
+            raise httpx.ReadTimeout("hidas vastaus", request=request)
+        return httpx.Response(200)
+
+    items = [(f"{LIVE}/hidas.xml", "XML"), (f"{LIVE}/a.csv", "CSV"), (f"{LIVE}/b.csv", "CSV")]
+    result = await check_resources(items, transport=_transport(handler))
+
+    assert result[0].available is None
+    assert result[0].reason == "vastaus ei valmistunut aikarajassa"
+    # Isäntä vastasi, joten muut tarkistetaan eikä niitä päätellä.
+    assert [s.available for s in result[1:]] == [True, True]
+
+
+async def test_yhteysvirhe_on_kuollut_isanta() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    [s] = await check_resources([(f"{LIVE}/a.csv", "CSV")], transport=_transport(handler))
+
+    assert s.available is False
+    assert s.reason == "yhteys ei auennut"
+
+
+async def test_head_404_tarkistetaan_viela_getilla() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404 if request.method == "HEAD" else 206)
+
+    [s] = await check_resources([(f"{LIVE}/a.csv", "CSV")], transport=_transport(handler))
+
+    assert s.available is True
+
+
+async def test_tayttynyt_portti_ei_jonota_rajatta(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(availability, "MAX_CONCURRENT_CHECKS", 1)
+    monkeypatch.setattr(availability, "GATE_WAIT_SECONDS", 0.05)
+    availability._gate = None
+    release = asyncio.Event()
+
+    async def blocking_probe(
+        client: httpx.AsyncClient, url: str, fmt: str | None
+    ) -> ResourceStatus:
+        await release.wait()
+        return ResourceStatus(available=True)
+
+    monkeypatch.setattr(availability, "_probe_status", blocking_probe)
+    first = asyncio.ensure_future(check_resources([(f"{LIVE}/a.csv", "CSV")]))
+    await asyncio.sleep(0.01)
+    started = time.monotonic()
+    [s] = await check_resources([(f"{LIVE}/b.csv", "CSV")])
+
+    assert time.monotonic() - started < 0.5
+    assert s.available is None and s.reason == availability.NOT_CHECKED
+    release.set()
+    await first
+    availability._gate = None

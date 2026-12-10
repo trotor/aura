@@ -409,7 +409,10 @@ async def dataset_availability(request: Request, dataset_id: str) -> dict[str, A
         return {"resources": []}
     return {
         "resources": [
-            {"id": r.get("id"), **s.as_dict()} for r, s in zip(resources, statuses, strict=False)
+            {
+                "id": r.get("id"),
+                **{k: v for k, v in s.as_dict().items() if k != "status_code"},
+            } for r, s in zip(resources, statuses, strict=False)
         ]
     }
 

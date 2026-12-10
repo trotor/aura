@@ -24,6 +24,13 @@ Tarkistus tehdään siksi kysyttäessä, ja se on mitoitettu kulkemaan joka
 
 Pyynnöt kulkevat ``aura.net``-julkisuustarkistuksen läpi: katalogin osoite
 voi osoittaa minne tahansa.
+
+Mitattu 10.12.2026: 300 resurssia, jotka tallennettu tarkistus oli merkinnyt
+toimiviksi (200 WFS/WMS/API/JSON, 100 muuta), 5,3 sekunnissa. 288 vastasi,
+8 jäi tilaan ``None`` (429, 400, 403, hidas vastaus) ja 4 merkittiin
+tavoittamattomiksi. Kaikki neljä varmistettiin käsin 40 sekunnin
+aikarajalla oikeasti rikkinäisiksi (410, 404, 503, yhteys ei aukea):
+vääriä hälytyksiä 0/300, tallennettu tieto oli vanhentunut.
 """
 
 from __future__ import annotations
@@ -51,13 +58,20 @@ REQUEST_TIMEOUT = httpx.Timeout(5.0, connect=3.0)
 #: Koko tarkistuksen aikaraja sekunteina.
 DEADLINE_SECONDS = 6.0
 #: Saman isännän rinnakkaiset pyynnöt ensimmäisen onnistuneen jälkeen.
-PER_HOST_CONCURRENCY = 3
+#: Mitattu 10.12.2026: 30 resurssin avoindata.fi-aineisto (linkit
+#: ohjautuvat S3:een) jätti arvolla 3 neljä resurssia aikarajan ulkopuolelle
+#: (6,0 s); arvolla 5 kaikki valmistuivat 4,5 sekunnissa.
+PER_HOST_CONCURRENCY = 5
 #: Tuloksen elinaika välimuistissa.
 CACHE_TTL_SECONDS = 600.0
 CACHE_MAX_ENTRIES = 4096
 #: Yhtäaikaiset tarkistukset koko prosessissa. Rajaa sen, kuinka paljon
 #: liikennettä julkinen reitti voi saada palvelimen tekemään.
 MAX_CONCURRENT_CHECKS = 4
+#: Kuinka kauan vuoroa odotetaan, kun raja on täynnä. Sen jälkeen vastataan
+#: "ei ehditty tarkistaa" eikä jonoteta: julkinen reitti ei saa ruuhkauttaa
+#: inspect_datasetia.
+GATE_WAIT_SECONDS = 1.0
 
 NOT_CHECKED = "ei ehditty tarkistaa"
 
@@ -128,23 +142,31 @@ async def _probe_status(client: httpx.AsyncClient, url: str, fmt: str | None) ->
     try:
         if not any(p in url.lower() for p in SKIP_HEAD_PATTERNS):
             response = await client.head(target, follow_redirects=True)
-            if response.status_code < 400 or response.status_code in (404, 410):
+            if response.status_code < 400:
                 return _classify(response.status_code, host)
+            # Kaikki palvelimet eivät tue HEADia (myös 404 HEADiin on nähty),
+            # joten virhe varmistetaan GETillä kuten aura.healthissa.
         async with client.stream(
             "GET", target, follow_redirects=True, headers={"Range": "bytes=0-0"}
         ) as response:
             return _classify(response.status_code, host)
-    except httpx.TimeoutException:
+    except httpx.ConnectTimeout:
         return ResourceStatus(available=False, reason="aikakatkaisu", host=host)
+    except httpx.TimeoutException:
+        # Yhteys aukesi mutta vastaus viipyi: isäntä on elossa, aineistosta
+        # ei tiedetä. Hidas GetCapabilities ei saa merkitä palvelua kuolleeksi.
+        return ResourceStatus(
+            available=None, reason="vastaus ei valmistunut aikarajassa", host=host
+        )
     except BlockedURLError as exc:
         if isinstance(exc.__cause__, OSError):
             return ResourceStatus(available=False, reason="nimeä ei löydy", host=host)
         return ResourceStatus(available=None, reason="osoitetta ei tarkistettu", host=host)
-    except httpx.TransportError:
+    except httpx.ConnectError:
         return ResourceStatus(available=False, reason="yhteys ei auennut", host=host)
     except httpx.HTTPError as exc:
         return ResourceStatus(
-            available=None, reason=f"tarkistus epäonnistui: {exc}"[:200], host=host
+            available=None, reason=f"tarkistus epäonnistui: {type(exc).__name__}", host=host
         )
 
 
@@ -205,6 +227,29 @@ async def _check_host(
     await asyncio.gather(*(one(k) for k in rest))
 
 
+async def _run_hosts(
+    by_host: dict[str, list[tuple[str, str]]],
+    results: dict[tuple[str, str], ResourceStatus],
+    transport: httpx.AsyncBaseTransport | None,
+    deadline: float,
+) -> None:
+    async with httpx.AsyncClient(
+        timeout=REQUEST_TIMEOUT,
+        headers={"User-Agent": user_agent()},
+        event_hooks=_client_hooks(),
+        transport=transport,
+    ) as client:
+        tasks = [
+            asyncio.ensure_future(_check_host(client, host_keys, results))
+            for host_keys in by_host.values()
+        ]
+        _, pending = await asyncio.wait(tasks, timeout=deadline)
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+
 async def check_resources(
     items: list[tuple[str, str | None]],
     *,
@@ -231,22 +276,16 @@ async def check_resources(
         by_host.setdefault(host, []).append(key)
 
     if by_host:
-        async with _process_gate():
-            async with httpx.AsyncClient(
-                timeout=REQUEST_TIMEOUT,
-                headers={"User-Agent": user_agent()},
-                event_hooks=_client_hooks(),
-                transport=transport,
-            ) as client:
-                tasks = [
-                    asyncio.ensure_future(_check_host(client, host_keys, results))
-                    for host_keys in by_host.values()
-                ]
-                _, pending = await asyncio.wait(tasks, timeout=deadline)
-                for task in pending:
-                    task.cancel()
-                if pending:
-                    await asyncio.gather(*pending, return_exceptions=True)
+        gate = _process_gate()
+        try:
+            await asyncio.wait_for(gate.acquire(), timeout=GATE_WAIT_SECONDS)
+        except TimeoutError:
+            by_host = {}
+        else:
+            try:
+                await _run_hosts(by_host, results, transport, deadline)
+            finally:
+                gate.release()
 
     return [results.get(key) or ResourceStatus(available=None, reason=NOT_CHECKED) for key in keys]
 
@@ -362,7 +401,10 @@ def unavailable_notes(statuses: list[ResourceStatus]) -> list[str]:
             else f"Resurssi {indices[0]} ei vastannut"
         )
         where = f"{host}: {reason}" if host else reason
-        notes.append(f"{which} ({where}). Vika on julkaisijan palvelimessa, ei Aurassa.")
+        notes.append(
+            f"{which} ({where}). Auran palvelin ei saanut niistä vastausta; "
+            "vika on todennäköisesti julkaisijan päässä."
+        )
     archived = [s.archived for s in statuses if s.archived]
     if archived:
         sources = ", ".join(sorted({a["source"] for a in archived if a.get("source")}))

@@ -657,6 +657,21 @@ class TestAvailabilityApi:
             "resources": [{"id": "res-1", "available": False, "reason": "aikakatkaisu"}]
         }
 
+    def test_ei_paljasta_tilakoodia(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from aura import availability
+        from aura.availability import ResourceStatus
+
+        monkeypatch.setenv("AURA_LIVE_AVAILABILITY", "1")
+
+        async def fake_check(items: object, **_: object) -> list[ResourceStatus]:
+            return [ResourceStatus(available=False, reason="HTTP 404", status_code=404)]
+
+        monkeypatch.setattr(availability, "check_resources", fake_check)
+        [res] = client.get("/api/availability/test-ds-1").json()["resources"]
+        assert "status_code" not in res
+
     def test_pois_paalta_palauttaa_tyhjan(self, client: TestClient) -> None:
         resp = client.get("/api/availability/test-ds-1")
         assert resp.status_code == 200

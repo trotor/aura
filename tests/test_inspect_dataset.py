@@ -236,6 +236,8 @@ async def test_vastaamattomat_resurssit_merkitaan_ja_huomautetaan(
     assert (data["availability"]["checked"], data["availability"]["available"]) == (4, 1)
     note = next(n for n in data["notes"] if "eivät vastanneet" in n)
     assert note.startswith("Resurssit 0–2 eivät vastanneet (kuollut.example.fi: aikakatkaisu)")
+    # Näyttö on vain se, ettei Auran palvelin saanut vastausta.
+    assert "Auran palvelin ei saanut niistä vastausta" in note
     assert "osin saatavilla (1/4 resurssia" in lines[-1]
 
 
