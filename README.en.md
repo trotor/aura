@@ -6,7 +6,7 @@
 
 ![Aura landing page: questions and answers with sources](docs/assets/img/etusivu-en.png)
 
-> **13,300+ datasets, 32,000+ resources, 46 sources, about 400 publishers.**
+> **13,300+ datasets, 32,000+ resources, 49 sources, about 400 publishers.**
 > Statistics Finland, the Finnish Institute for Health and Welfare (THL), the Natural Resources Institute (Luke), the Finnish Environment Institute (SYKE), the Finnish Meteorological Institute, Digitraffic, the National Land Survey, Parliament, Finlex, the business register (PRH), map services of 36 municipalities and dozens more.
 
 ## Try it in a minute

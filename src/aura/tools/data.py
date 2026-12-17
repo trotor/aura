@@ -12,6 +12,7 @@ import httpx
 from fastmcp import Context
 
 import aura.server as _server
+from aura import afir
 from aura.constants import user_agent
 from aura.database import get_dataset, get_latest_enrichments, get_source
 from aura.net import DEFAULT_LIMIT, public_client
@@ -150,7 +151,9 @@ async def query_data(
         header += "\n"
 
         # OData (tarkista ennen JSON/API koska query_protocol voi ohjata)
-        if fmt == "ODATA" or query_protocol == "odata":
+        if url.startswith(afir.BASE) and url.removeprefix(afir.BASE) in afir.PARAMS:
+            body = await afir.query_afir(url.removeprefix(afir.BASE), filters or {}, max_rows)
+        elif fmt == "ODATA" or query_protocol == "odata":
             if filters:
                 body = await _query_odata(url, filters, columns, max_rows)
             else:

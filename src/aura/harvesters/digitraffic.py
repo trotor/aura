@@ -15,7 +15,19 @@ from aura.models import Resource
 logger = logging.getLogger(__name__)
 
 # Digitraffic-rajapinnat
+AFIR_TITLES = {
+    "locations": "Sähköautojen latausasemat ja latauspisteiden sijainnit",
+    "locations/statuses": "Sähköautojen latauspisteiden saatavuus ja vapaat latauspisteet",
+    "tariffs": "Sähköautojen latauspisteiden hinnat ja tariffit",
+    "operators": "Sähköautojen latausoperaattorit",
+}
+
 APIS = {
+    "afir": {
+        "name": "Sähköautojen latausverkko",
+        "base_url": "https://afir.digitraffic.fi",
+        "swagger_url": "https://afir.digitraffic.fi/swagger/openapi.json",
+    },
     "tie": {
         "name": "Tieliikenne",
         "base_url": "https://tie.digitraffic.fi",
@@ -37,7 +49,7 @@ APIS = {
 class DigitrafficHarvester(BaseHarvester):
     """Kerää Digitraffic-rajapintojen metatiedot OpenAPI-spekseistä.
 
-    Digitraffic tarjoaa reaaliaikaista liikennedataa tie-, rautatie- ja meriliikenteestä.
+    Digitraffic tarjoaa reaaliaikaista liikennedataa liikenteestä ja latausverkosta.
     Kukin API-endpoint on oma datasettinsä.
     """
 
@@ -103,6 +115,14 @@ class DigitrafficHarvester(BaseHarvester):
                 f"{api_info['name']}: {summary}" if summary
                 else f"{api_info['name']}: {path}"
             )
+            keywords = ["liikenne", api_info["name"].lower()] + [t.lower() for t in tags]
+            afir = api_key == "afir"
+            key = path.removeprefix("/api/charging-network/v1/")
+            if afir:
+                if key in AFIR_TITLES:
+                    title_text = AFIR_TITLES[key]
+                keywords.extend(["Fintraffic", "AFIR", "latausasema", "latausasemat",
+                                 "latauspiste", "laddstationer", "EV charging"])
             dataset = self._make_dataset(
                 id=dataset_id,
                 name=dataset_id,
@@ -113,15 +133,15 @@ class DigitrafficHarvester(BaseHarvester):
                 organization_name="digitraffic",
                 organization_title="Fintraffic / Digitraffic",
                 update_frequency="reaaliaikainen",
-                keywords_fi=["liikenne", api_info["name"].lower()]
-                + [t.lower() for t in tags],
+                keywords_fi=keywords,
+                title_en=summary if afir else "",
                 num_resources=1,
                 resources=[
                     Resource(
                         id=f"{dataset_id}-api",
                         name=path,
                         name_fi=summary or path,
-                        format="API",
+                        format="JSON" if afir and key in AFIR_TITLES else "API",
                         url=endpoint_url,
                     ),
                 ],

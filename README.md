@@ -6,7 +6,7 @@
 
 ![Auran etusivu: kysymyksiä ja vastauksia lähteineen](docs/assets/img/etusivu.png)
 
-> **13 300+ aineistoa, 32 000+ resurssia, 46 lähdettä, noin 400 julkaisijaa.**
+> **13 300+ aineistoa, 32 000+ resurssia, 49 lähdettä, noin 400 julkaisijaa.**
 > Tilastokeskus, THL, Luke, SYKE, Ilmatieteen laitos, Digitraffic, MML, Väylävirasto, eduskunta, Finlex, Vipunen, Kelasto, PRH, 36 kunnan karttapalvelut ja kymmenet muut.
 
 ## Kokeile minuutissa

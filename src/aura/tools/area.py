@@ -68,7 +68,7 @@ _TOPIC_CATEGORIES: list[tuple[str, set[str], set[str]]] = [
     ("Tilastot", {"statfin", "luke"}, {"väestö", "tilasto", "talous", "työ"}),
     (
         "Paikkatieto",
-        {"kunnat", "gtk", "metsakeskus", "taustakartat"},
+        {"kunnat", "gtk", "metsakeskus", "taustakartat", "openstreetmap"},
         {
             "kartta",
             "WFS",
@@ -80,7 +80,7 @@ _TOPIC_CATEGORIES: list[tuple[str, set[str], set[str]]] = [
     ),
     (
         "Liikenne",
-        {"digitraffic", "traficom"},
+        {"digitraffic", "fintraffic", "traficom"},
         {
             "liikenne",
             "tie",

@@ -9,6 +9,7 @@ from aura.harvesters.digitransit import DigitransitHarvester
 from aura.harvesters.eduskunta import EduskuntaHarvester
 from aura.harvesters.finap import FinapHarvester
 from aura.harvesters.finavia import FinaviaHarvester
+from aura.harvesters.fingrid import FingridHarvester
 from aura.harvesters.finlex import FinlexHarvester
 from aura.harvesters.fluentoutdoors import FluentOutdoorsHarvester
 from aura.harvesters.fmi import FmiHarvester
@@ -26,6 +27,7 @@ from aura.harvesters.luke_kartta import LukeKarttaHarvester
 from aura.harvesters.luke_opendata import LukeOpendataHarvester
 from aura.harvesters.metsakeskus import MetsakeskusHarvester
 from aura.harvesters.mml import MmlHarvester
+from aura.harvesters.mobility import FintrafficHarvester, OsmHarvester
 from aura.harvesters.overture import OvertureHarvester
 from aura.harvesters.paikkatietoikkuna import PaikkatietoikkunaHarvester
 from aura.harvesters.paituli import PaituliHarvester
@@ -65,6 +67,9 @@ HARVESTERS: dict[str, type[BaseHarvester]] = {
     "statfin-geo": StatfinGeoHarvester,
     "luke": LukeHarvester,
     "digitraffic": DigitrafficHarvester,
+    "fintraffic": FintrafficHarvester,
+    "fingrid": FingridHarvester,
+    "openstreetmap": OsmHarvester,
     "digitransit": DigitransitHarvester,
     "eduskunta": EduskuntaHarvester,
     "finap": FinapHarvester,

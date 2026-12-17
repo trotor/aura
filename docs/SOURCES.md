@@ -4,7 +4,18 @@
 
 Tämä sivu dokumentoi kaikki Auran harvesteroimat datalähteet.
 
-> Päivitetty: 2026-02-22
+## Uudet lähteet 17.12.2026
+
+Paikallinen tietokanta sisältää 13 927 aineistoa 49 lähteestä. Alla olevat aiemmat yhteenvetotaulukot kuvaavat vanhempaa versiota.
+
+- [Digitraffic AFIR](https://afir.digitraffic.fi/swagger/) tuo latausasemien sijainnit, tilat, tariffit ja operaattorit. Käytä työkalua `query_data` ja aineistoa `digitraffic-afir-api-charging-network-v1-locations`. Esimerkiksi `filters={"minPower":["150000"]}` rajaa tehon watteina. Käytä seuraavan sivun tunnistetta suodattimessa `cursor`. Näytettävien rivien raja koskee yhtä sivua. Tarkista tila erikseen aineistosta `digitraffic-afir-api-charging-network-v1-locations-statuses` suodattimella `evseId`. Tarkista pisteen lastUpdatedAt ennen saatavuuden arviointia.
+- [Fintrafficin liikennedatakatalogi](https://catalog.digitraffic.fi/) sisältää myös operaattorikohtaisia aineistoja. Katalogi ja AFIR kuvaavat osittain samoja asemia. Älä laske määriä yhteen.
+- [Fingrid](https://data.fingrid.fi/) sisältää sarjat 181, 192, 193 ja 245. Aura tarjoaa linkit aineistoihin. API-käyttö vaatii oman avaimen.
+- [OpenStreetMap / Geofabrik](https://download.geofabrik.de/europe/finland/) tarjoaa Suomen PBF-tiedoston (ODbL 1.0). Aura ei lataa koko karttaa tietokantaan.
+
+Päivitä lähteet komennoilla `aura harvest digitraffic`, `aura harvest fintraffic`, `aura harvest fingrid --include-static` ja `aura harvest openstreetmap --include-static`.
+
+## Aiempi tilanne 22.2.2026
 
 ## Yhteenveto
 

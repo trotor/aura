@@ -63,8 +63,8 @@ class TestDigitrafficHarvest:
             mock_make.return_value.__aexit__ = AsyncMock(return_value=False)
             count = await h.harvest()
 
-        # 3 API:a * 2 GET-endpointia = 6 (POST-endpoint ohitetaan)
-        assert count == 6
+        # 4 API:a * 2 GET-endpointia = 8 (POST-endpoint ohitetaan)
+        assert count == 8
 
     @pytest.mark.asyncio
     async def test_harvest_skips_non_get_endpoints(self) -> None:
@@ -118,8 +118,8 @@ class TestDigitrafficHarvest:
             mock_make.return_value.__aexit__ = AsyncMock(return_value=False)
             count = await h.harvest()
 
-        # 1 API virheellinen, 2 onnistunutta * 2 endpointia = 4
-        assert count == 4
+        # 1 API virheellinen, 3 onnistunutta * 2 endpointia = 6
+        assert count == 6
 
 
 class TestDatasetCreation:

@@ -6,7 +6,7 @@
 
 ![Auras startsida: frågor och svar med källor](docs/assets/img/etusivu-sv.png)
 
-> **13 300+ datamängder, 32 000+ resurser, 46 källor, cirka 400 utgivare.**
+> **13 300+ datamängder, 32 000+ resurser, 49 källor, cirka 400 utgivare.**
 > Statistikcentralen, Institutet för hälsa och välfärd (THL), Naturresursinstitutet (Luke), Finlands miljöcentral (SYKE), Meteorologiska institutet, Digitraffic, Lantmäteriverket, riksdagen, Finlex, Patent- och registerstyrelsen, karttjänster i 36 kommuner och dussintals andra.
 
 ## Prova på en minut
