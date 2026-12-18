@@ -1,13 +1,14 @@
-"""Testit SYKE-harvesterille."""
+"""Testit SYKE-harvesterille (GeoNetworkin hakurajapinta)."""
 
 import sqlite3
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from aura.database import init_db
-from aura.harvesters.ckan import CkanHarvester
-from aura.harvesters.syke import SykeHarvester
+from aura.harvesters import HARVESTERS
+from aura.harvesters.syke import PROTECTED_AREAS_ID, SEARCH_URL, SykeHarvester
 
 
 def _memory_db() -> sqlite3.Connection:
@@ -17,103 +18,116 @@ def _memory_db() -> sqlite3.Connection:
     return conn
 
 
-SAMPLE_SYKE_DATASET = {
-    "id": "syke-test-1",
-    "name": "pohjavesialueet",
-    "title": "Pohjavesialueet",
-    "title_translated": {"fi": "Pohjavesialueet", "en": "Groundwater areas"},
-    "notes_translated": {"fi": "Suomen pohjavesialueet"},
-    "notes": "Groundwater areas in Finland",
-    "keywords": {"fi": ["pohjavesi", "ympäristö"], "en": ["groundwater"]},
-    "organization": {"id": "syke", "name": "syke", "title": "SYKE"},
-    "license_id": "cc-by-4.0",
-    "license_title": "CC BY 4.0",
-    "metadata_created": "2024-01-01T00:00:00",
-    "metadata_modified": "2024-06-01T00:00:00",
-    "num_resources": 1,
-    "resources": [
-        {
-            "id": "res-syke-1",
-            "name": "pohjavesialueet.shp",
-            "format": "SHP",
-            "url": "https://ckan.ymparisto.fi/dataset/pohjavesialueet/resource/pohjavesialueet.shp",
-        }
-    ],
-}
+def _record(**over: Any) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "uuid": "{99B49F97-D0C6-49D3-9116-1593B9111CBC}",
+        "resourceTitleObject": {
+            "default": "Pohjavesialueet",
+            "langfin": "Pohjavesialueet",
+            "langeng": "Groundwater areas",
+        },
+        "resourceAbstractObject": {"langfin": "Suomen pohjavesialueet."},
+        "licenseObject": [
+            {"default": "Creative Commons Nimeä 4.0 Kansainvälinen"},
+            {"default": "no limitations", "link": "http://inspire.ec.europa.eu/"
+             "metadata-codelist/LimitationsOnPublicAccess/noLimitations"},
+        ],
+        "contact": [{"role": "pointOfContact",
+                     "organisationObject": {"langfin": "Suomen ympäristökeskus"}}],
+        "contactForResource": [{"role": "owner",
+                                "organisationObject": {"langfin": "Metsähallitus"}}],
+        "tag": [{"default": "pohjavesi", "langfin": "pohjavesi", "langeng": "groundwater"}],
+        "cl_maintenanceAndUpdateFrequency": [{"key": "annually"}],
+        "dateStamp": "2026-01-15T22:00:00.000Z",
+        "link": [
+            {"hash": "h1", "protocol": "",
+             "urlObject": {"default": "https://wwwd3.ymparisto.fi/d3/gis_data/pv.zip"},
+             "nameObject": {"default": "Syken Avoin tieto -palvelu"}},
+            {"hash": "h2", "protocol": "",
+             "urlObject": {"default": "https://paikkatiedot.ymparisto.fi/geoserver/pv/wfs"},
+             "nameObject": {"default": "WFS-latauspalvelu"}},
+        ],
+    }
+    record.update(over)
+    return record
 
 
-def _mock_ckan_response(datasets: list[dict], total: int | None = None) -> dict:
-    if total is None:
-        total = len(datasets)
-    return {"result": {"count": total, "results": datasets}}
+class TestConfig:
+    def test_registered(self):
+        assert HARVESTERS["syke"] is SykeHarvester
+
+    def test_points_at_geonetwork(self):
+        """ckan.ymparisto.fi ohjaa vanhentuneiden osoitteiden sivulle (12/2026)."""
+        assert "metatieto.ymparisto.fi/geonetwork" in SykeHarvester.url
+        assert "ckan" not in SEARCH_URL
 
 
-class TestSykeConfig:
-    """SYKE-harvesterin konfiguraatio."""
+class TestRecord:
+    def test_keeps_ckan_guid_as_id(self):
+        ds = SykeHarvester(conn=_memory_db())._to_dataset(_record())
+        assert ds is not None
+        assert ds.id == "{99B49F97-D0C6-49D3-9116-1593B9111CBC}"
+        assert ds.source == "syke"
 
-    def test_inherits_ckan_harvester(self):
-        assert issubclass(SykeHarvester, CkanHarvester)
+    def test_maps_fields(self):
+        ds = SykeHarvester(conn=_memory_db())._to_dataset(_record())
+        assert ds is not None
+        assert ds.title_fi == "Pohjavesialueet"
+        assert ds.title_en == "Groundwater areas"
+        assert ds.notes_fi == "Suomen pohjavesialueet."
+        assert ds.license_id == "cc-by-4.0"
+        assert ds.access_level == "open"
+        assert ds.organization_title == "Metsähallitus"
+        assert ds.keywords_fi == ["pohjavesi"]
+        assert ds.keywords_en == ["groundwater"]
+        assert ds.update_frequency == "vuosittain"
 
-    def test_config_values(self):
-        h = SykeHarvester(conn=_memory_db())
-        assert h.name == "syke"
-        assert h.ckan_source == "syke"
-        assert "ymparisto.fi" in h.ckan_base_url
-        assert h.url == "https://ckan.ymparisto.fi"
+    def test_resources(self):
+        ds = SykeHarvester(conn=_memory_db())._to_dataset(_record())
+        assert ds is not None
+        formats = [r.format for r in ds.resources]
+        assert formats == ["HTML", "ZIP", "WFS"]
+        assert "catalog.search#/metadata/" in ds.resources[0].url
 
+    def test_unknown_license_is_not_defaulted(self):
+        rec = _record(licenseObject=[{"default": "Käyttöoikeus sopimuksen mukaan"}])
+        ds = SykeHarvester(conn=_memory_db())._to_dataset(rec)
+        assert ds is not None
+        assert ds.license_id == ""
 
-class TestSykeHarvest:
-    """SYKE-harvesterin harvest()-testi."""
+    def test_inspire_restriction_means_restricted(self):
+        rec = _record(licenseObject=[{"default": "Rajattu", "link": "http://inspire.ec.europa.eu/"
+                      "metadata-codelist/LimitationsOnPublicAccess/INSPIRE_Directive_Article13_1e"}])
+        ds = SykeHarvester(conn=_memory_db())._to_dataset(rec)
+        assert ds is not None
+        assert ds.access_level == "restricted"
 
-    @pytest.mark.asyncio
-    async def test_harvest_writes_to_db(self):
-        """Harvest tallentaa datasetit tietokantaan oikealla source-arvolla."""
-        conn = _memory_db()
-        h = SykeHarvester(conn=conn)
-
-        mock_client = AsyncMock()
-        mock_response = MagicMock()
-        mock_response.json.return_value = _mock_ckan_response(
-            [SAMPLE_SYKE_DATASET], total=1
-        )
-        mock_response.raise_for_status = MagicMock()
-        mock_client.get = AsyncMock(return_value=mock_response)
-
-        with patch.object(h, "_make_client") as mock_make:
-            mock_make.return_value.__aenter__ = AsyncMock(return_value=mock_client)
-            mock_make.return_value.__aexit__ = AsyncMock(return_value=False)
-            count = await h.harvest()
-
-        assert count == 1
-        row = conn.execute(
-            "SELECT source FROM datasets WHERE id = 'syke-test-1'"
-        ).fetchone()
-        assert row[0] == "syke"
+    def test_untitled_is_skipped(self):
+        assert SykeHarvester(conn=_memory_db())._to_dataset(_record(resourceTitleObject={})) is None
 
 
 class TestSuojelualueidenKerrokset:
     """Ulkoinen arvio 27.9.2026: suojelualueiden WFS osui rakennussuojelun kerrokseen."""
 
-    RAW = {
-        "id": "{C8FC4A42-A2C3-40C4-92CD-2299C688514E}",
-        "name": "luonnonsuojelu-ja-eramaa-alueet",
-        "title": "Luonnonsuojelu- ja erämaa-alueet",
-        "resources": [
-            {"id": "z", "name": "ZIP", "format": "ZIP", "url": "https://x.fi/a.zip"},
-            {
-                "id": "w",
-                "name": "SuojellutAlueet WFS-latauspalvelu",
-                "format": "",
-                "url": "https://paikkatiedot.ymparisto.fi/geoserver/inspire_ps/wfs",
-            },
-        ],
-    }
+    def _raw(self, uuid: str = PROTECTED_AREAS_ID) -> dict[str, Any]:
+        return _record(
+            uuid=uuid,
+            resourceTitleObject={"langfin": "Luonnonsuojelu- ja erämaa-alueet"},
+            link=[
+                {"hash": "z", "urlObject": {"default": "https://x.fi/a.zip"},
+                 "nameObject": {"default": "ZIP"}},
+                {"hash": "w", "nameObject": {"default": "SuojellutAlueet WFS-latauspalvelu"},
+                 "urlObject": {"default":
+                               "https://paikkatiedot.ymparisto.fi/geoserver/inspire_ps/wfs"}},
+            ],
+        )
 
     def test_kerrokset_lisataan_ensimmaisiksi(self):
         from aura.preview import _pick_resource
         from aura.wfs import type_name_from_url
 
-        ds = SykeHarvester(conn=_memory_db())._to_dataset(self.RAW)
+        ds = SykeHarvester(conn=_memory_db())._to_dataset(self._raw())
+        assert ds is not None
         layers = [type_name_from_url(r.url) for r in ds.resources[:3]]
         assert layers == [
             "inspire_ps:PS.ProtectedSitesValtionOmistamaLuonnonsuojelualue",
@@ -121,14 +135,40 @@ class TestSuojelualueidenKerrokset:
             "inspire_ps:PS.ProtectedSitesEramaaAlue",
         ]
         assert ds.resources[0].name_fi == "Valtion omistamat luonnonsuojelualueet (WFS)"
-        assert ds.num_resources == 5
+        assert ds.num_resources == 6
         picked = _pick_resource([r.model_dump() for r in ds.resources])
         assert picked is not None and "ValtionOmistama" in picked["url"]
 
-    def test_muut_aineistot_ennallaan_ja_lisays_idempotentti(self):
-        h = SykeHarvester(conn=_memory_db())
-        other = h._to_dataset({**self.RAW, "id": "muu"})
-        assert len(other.resources) == 2
-        ds = h._to_dataset(self.RAW)
-        again = h._to_dataset({**self.RAW, "resources": [r.model_dump() for r in ds.resources]})
-        assert len(again.resources) == len(ds.resources)
+    def test_muut_aineistot_ennallaan(self):
+        other = SykeHarvester(conn=_memory_db())._to_dataset(self._raw(uuid="{MUU}"))
+        assert other is not None
+        assert len(other.resources) == 3
+
+
+class TestHarvest:
+    @pytest.mark.asyncio
+    async def test_pages_until_total(self):
+        conn = _memory_db()
+        h = SykeHarvester(conn=conn)
+        pages = [
+            {"hits": {"total": {"value": 2}, "hits": [{"_source": _record(uuid="{A}")}]}},
+            {"hits": {"total": {"value": 2}, "hits": [{"_source": _record(uuid="{B}")}]}},
+        ]
+        bodies: list[dict[str, Any]] = []
+
+        async def fake_post(url, json=None, **_):
+            bodies.append(json)
+            resp = MagicMock()
+            resp.json.return_value = pages[len(bodies) - 1]
+            resp.raise_for_status = MagicMock()
+            return resp
+
+        client = AsyncMock()
+        client.post = AsyncMock(side_effect=fake_post)
+        with patch.object(h, "_make_client") as make:
+            make.return_value.__aenter__ = AsyncMock(return_value=client)
+            make.return_value.__aexit__ = AsyncMock(return_value=False)
+            assert await h.harvest() == 2
+        assert [b["from"] for b in bodies] == [0, 1]
+        ids = {r[0] for r in conn.execute("SELECT id FROM datasets WHERE source='syke'")}
+        assert ids == {"{A}", "{B}"}
