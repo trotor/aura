@@ -121,7 +121,14 @@ class EtsinHarvester(BaseHarvester):
         url: str | None = f"{API_URL}?{params}"
         count = 0
         seen = 0
+        visited: set[str] = set()
         while url:
+            # ``next`` tulee rajapinnan vastauksesta: seurataan vain Metaxin
+            # omaa osoitetta eikä samaa sivua kahdesti (silmukka).
+            if not url.startswith(f"{API_URL}?") or url in visited:
+                msg = f"[{self.name}] Odottamaton sivutuslinkki: {url}"
+                raise RuntimeError(msg)
+            visited.add(url)
             page = (await self._fetch(client, url)).json()
             for record in page.get("results") or []:
                 seen += 1

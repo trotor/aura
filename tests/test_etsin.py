@@ -178,3 +178,20 @@ class TestHarvest:
             m.return_value.__aenter__ = AsyncMock(return_value=client)
             m.return_value.__aexit__ = AsyncMock(return_value=False)
             assert await h.harvest() == 1
+
+
+class TestPaginationGuard:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("next_url", [
+        "https://evil.example/v3/datasets?limit=100",
+        f"{API_URL}?limit=100&latest_versions=true",
+    ])
+    async def test_foreign_or_repeated_next_raises(self, next_url):
+        """Vieras isäntä tai jo haettu sivu ei kelpaa ``next``-linkiksi."""
+        h = EtsinHarvester(conn=_memory_db())
+        first = f"{API_URL}?limit=100&latest_versions=true"
+        client, make = _run(h, {first: {"results": [], "next": next_url}})
+        with make as m, pytest.raises(RuntimeError, match="sivutuslinkki"):
+            m.return_value.__aenter__ = AsyncMock(return_value=client)
+            m.return_value.__aexit__ = AsyncMock(return_value=False)
+            await h.harvest()
