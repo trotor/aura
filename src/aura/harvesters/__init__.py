@@ -49,6 +49,7 @@ from aura.harvesters.static import StaticHarvester  # noqa: F401
 from aura.harvesters.stuk import StukHarvester
 from aura.harvesters.syke import SykeHarvester
 from aura.harvesters.taustakartat import TaustakartatHarvester
+from aura.harvesters.thl import ThlHarvester
 from aura.harvesters.traficom import TraficomHarvester
 from aura.harvesters.traficom_tilastot import TraficomTilastotHarvester
 from aura.harvesters.tulospalvelu import TulospalveluHarvester
@@ -72,6 +73,7 @@ HARVESTERS: dict[str, type[BaseHarvester]] = {
     "etk": EtkHarvester,
     "asub": AsubHarvester,
     "etsin": EtsinHarvester,
+    "thl": ThlHarvester,
     "digitraffic": DigitrafficHarvester,
     "fintraffic": FintrafficHarvester,
     "fingrid": FingridHarvester,
