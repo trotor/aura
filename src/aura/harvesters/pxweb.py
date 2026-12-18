@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, NamedTuple
 
 import httpx
@@ -74,6 +75,14 @@ class PxWebHarvester(BaseHarvester):
     #: Avainsanat jotka lisätään jokaiselle kerättävälle taululle.
     database_keywords_fi: tuple[str, ...] = ()
     database_keywords_en: tuple[str, ...] = ()
+    #: Kieli jonka puusta taulut kerätään. Lähes kaikilla palvelimilla
+    #: suomi, mutta ÅSUBin PxWebissä ei ole ``/fi/``-puuta lainkaan: se
+    #: vastaa 404:llä, ja ``_crawl_folder`` kirjaisi sen hiljaa nollaksi.
+    #: Ruotsinkielinen otsikko tallentuu ``title_sv``:hen, ei ``title_fi``:hin.
+    primary_language: str = "fi"
+    #: Aluekattavuus jokaiselle taululle. Tyhjä = ``_make_dataset``in
+    #: oletus (Suomi).
+    geographical_coverage: tuple[str, ...] = ()
 
     @classmethod
     def source_config(cls) -> dict[str, Any]:
@@ -99,6 +108,8 @@ class PxWebHarvester(BaseHarvester):
             for lang in self.harvest_languages:
                 if lang == "en" and not self.harvest_english:
                     continue
+                if lang == self.primary_language:
+                    continue
                 into = self._translations(lang)
                 if into is None:
                     continue
@@ -110,7 +121,9 @@ class PxWebHarvester(BaseHarvester):
             total = 0
             for root in roots:
                 total += await self._crawl_folder(
-                    client, f"{self.pxweb_base_url}/fi/{root}/", path=root
+                    client,
+                    f"{self.pxweb_base_url}/{self.primary_language}/{root}/",
+                    path=root,
                 )
 
         logger.info("[%s] Harvest valmis: %d taulua", self.name, total)
@@ -210,24 +223,24 @@ class PxWebHarvester(BaseHarvester):
         web_path = path.replace("/", "__")
         web_url = f"{self.web_base_url}/{self.root_path}/{web_path}/{table_id}"
 
-        # PxWeb ei tarjoa päivitystaajuutta — arvioidaan polun perusteella
-        freq = "vuosittain"
-        path_lower = path.lower()
-        if "kuukau" in path_lower or "kk" in path_lower:
-            freq = "kuukausittain"
-        elif "neljännes" in path_lower or "vuosinelj" in path_lower:
-            freq = "neljännesvuosittain"
+        freq = self._guess_frequency(path)
 
         title_en, folders_en = getattr(self, "_english", {}).get(
             f"{path}/{table_id}", ("", [])
         )
         title_sv, _ = getattr(self, "_swedish", {}).get(f"{path}/{table_id}", ("", []))
+        title_fi = title
+        if self.primary_language == "sv":
+            title_fi, title_sv = "", title
+        extra: dict[str, Any] = {}
+        if self.geographical_coverage:
+            extra["geographical_coverage"] = list(self.geographical_coverage)
 
         return self._make_dataset(
             id=dataset_id,
             name=f"{self.dataset_id_prefix}-{table_id.replace('.px', '').lower()}",
             title=title,
-            title_fi=title,
+            title_fi=title_fi,
             title_en=title_en,
             title_sv=title_sv,
             keywords_en=[*self.database_keywords_en, *(f for f in folders_en if f)],
@@ -256,7 +269,24 @@ class PxWebHarvester(BaseHarvester):
                 ),
             ],
             estimated_size_bytes=5_000_000,
+            **extra,
         )
+
+    @staticmethod
+    def _guess_frequency(path: str) -> str:
+        """Arvioi päivitystiheys polusta: PxWeb ei kerro sitä.
+
+        ``kk`` hyväksytään vain omana sanaosanaan (``_kk``, ``kk/``).
+        Pelkkä osamerkkijono osui myös sanoihin kuten "eläkkeen", jolloin
+        lähes jokainen ETK:n taulu olisi merkitty kuukausittaiseksi.
+        """
+        path_lower = path.lower()
+        tokens = [t for t in re.split(r"[^0-9a-zåäö]+", path_lower) if t]
+        if "kuukau" in path_lower or "kk" in tokens:
+            return "kuukausittain"
+        if "neljännes" in path_lower or "vuosinelj" in path_lower:
+            return "neljännesvuosittain"
+        return "vuosittain"
 
     async def harvest_dimensions(self, limit: int = 0) -> int:
         """Hae taulujen dimensiotiedot ja tallenna enrichmenteiksi.

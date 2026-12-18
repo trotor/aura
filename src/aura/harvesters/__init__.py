@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from aura.harvesters.asub import AsubHarvester
 from aura.harvesters.avoindata import AvoindataHarvester
 from aura.harvesters.base import BaseHarvester
 from aura.harvesters.digitraffic import DigitrafficHarvester
 from aura.harvesters.digitransit import DigitransitHarvester
 from aura.harvesters.eduskunta import EduskuntaHarvester
+from aura.harvesters.etk import EtkHarvester
 from aura.harvesters.finap import FinapHarvester
 from aura.harvesters.finavia import FinaviaHarvester
 from aura.harvesters.fingrid import FingridHarvester
@@ -66,6 +68,8 @@ HARVESTERS: dict[str, type[BaseHarvester]] = {
     "statfin": StatfinHarvester,
     "statfin-geo": StatfinGeoHarvester,
     "luke": LukeHarvester,
+    "etk": EtkHarvester,
+    "asub": AsubHarvester,
     "digitraffic": DigitrafficHarvester,
     "fintraffic": FintrafficHarvester,
     "fingrid": FingridHarvester,
