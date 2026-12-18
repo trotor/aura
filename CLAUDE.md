@@ -36,7 +36,6 @@ BaseHarvester (base.py)
 ├── CkanHarvester (ckan.py) — paginoitu CKAN API
 │   ├── AvoindataHarvester (avoindata.py)
 │   ├── HriHarvester (hri.py)
-│   ├── SykeHarvester (syke.py)
 │   ├── FintrafficHarvester (mobility.py) — Fintrafficin liikennedatakatalogi
 │   └── LukeOpendataHarvester (luke_opendata.py) — CKAN lakkautettu, data nyt Etsinissä
 ├── PxWebHarvester (pxweb.py) — rekursiivinen puunavigaatio
@@ -85,6 +84,7 @@ BaseHarvester (base.py)
 ├── PohtivaHarvester (pohtiva.py) — puolueohjelmat (Tietoarkisto)
 ├── SanastotHarvester (sanastot.py) — Suomi.fi-sanastot
 ├── SotkanetHarvester (sotkanet.py) — THL Sotkanet REST API
+├── SykeHarvester (syke.py) — SYKE:n GeoNetwork-hakurajapinta (CKAN poistui 12/2026)
 ├── ThlHarvester (thl.py) — THL:n tilastokuutiot, aiheet lueteltu (SUBJECTS)
 ├── TraficomHarvester (traficom.py) — OData v4
 ├── ValtiokonttoriHarvester (valtiokonttori.py) — Valtiokonttorin tuottavuusdata
