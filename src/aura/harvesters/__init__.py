@@ -9,6 +9,7 @@ from aura.harvesters.digitraffic import DigitrafficHarvester
 from aura.harvesters.digitransit import DigitransitHarvester
 from aura.harvesters.eduskunta import EduskuntaHarvester
 from aura.harvesters.etk import EtkHarvester
+from aura.harvesters.etsin import EtsinHarvester
 from aura.harvesters.finap import FinapHarvester
 from aura.harvesters.finavia import FinaviaHarvester
 from aura.harvesters.fingrid import FingridHarvester
@@ -70,6 +71,7 @@ HARVESTERS: dict[str, type[BaseHarvester]] = {
     "luke": LukeHarvester,
     "etk": EtkHarvester,
     "asub": AsubHarvester,
+    "etsin": EtsinHarvester,
     "digitraffic": DigitrafficHarvester,
     "fintraffic": FintrafficHarvester,
     "fingrid": FingridHarvester,
