@@ -4,6 +4,15 @@
 
 Tämä sivu dokumentoi kaikki Auran harvesteroimat datalähteet.
 
+## Uudet lähteet 18.12.2026
+
+- [Eläketurvakeskus](https://tilastot.etk.fi/pxweb/fi/ETK/) (`etk`, PxWeb, 175 taulua) tuo eläketilastot: eläkkeensaajat, eläkkeelle siirtyminen ja siirtymisikä sekä työeläkevakuutetut. Lisenssi on CC BY 4.0.
+- [ÅSUB](https://pxweb.asub.ax/PXWeb/pxweb/sv/Statistik/) (`asub`, PxWeb, 465 taulua) tuo Ahvenanmaan omat tilastot. Taulut ovat ruotsiksi, ja englanninkieliset otsikot tulevat mukana. Mukana on vain tietokanta Statistik: Utredning sisältää ennusteita. Lisenssi on CC BY 4.0.
+- [THL:n tilastokuutiot](https://sampo.thl.fi/pivot/prod/fi/) (`thl`, 79 kuutiota 13 aiheesta) tuovat Avohilmon, Hilmon, tartuntataudit, rokotukset, syntyneet, hedelmöityshoidot, lastensuojelun, henkilöstön, terveysmenot, toimeentulotuen ja TEAviisarin. Rajapinnassa ei ole aiheluetteloa, joten aiheet on lueteltu harvesterissa. Kuutiot ovat JSON-stat-muotoisia. Lisenssi on CC BY 4.0.
+- [Fairdata Etsin](https://etsin.fairdata.fi/) (`etsin`, Metax v3, noin 5 100 aineistoa) tuo suomalaisten tutkimusorganisaatioiden avoimet tutkimusaineistot. Mukana ovat vain avoimet, julkaistut ja uusimmat versiot. Lisenssi tulee tietueesta. Luonnonvarakeskuksen avoin tutkimusdata on nyt täällä, koska opendata.luke.fi:n CKAN on lakkautettu.
+
+Päivitä lähteet komennoilla `aura harvest etk`, `aura harvest asub`, `aura harvest thl` ja `aura harvest etsin`.
+
 ## Uudet lähteet 17.12.2026
 
 Paikallinen tietokanta sisältää 13 927 aineistoa 49 lähteestä. Alla olevat aiemmat yhteenvetotaulukot kuvaavat vanhempaa versiota.

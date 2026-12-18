@@ -37,14 +37,18 @@ BaseHarvester (base.py)
 │   ├── AvoindataHarvester (avoindata.py)
 │   ├── HriHarvester (hri.py)
 │   ├── SykeHarvester (syke.py)
-│   └── LukeOpendataHarvester (luke_opendata.py)
+│   ├── FintrafficHarvester (mobility.py) — Fintrafficin liikennedatakatalogi
+│   └── LukeOpendataHarvester (luke_opendata.py) — CKAN lakkautettu, data nyt Etsinissä
 ├── PxWebHarvester (pxweb.py) — rekursiivinen puunavigaatio
 │   ├── StatfinHarvester (statfin.py) — StatFin + Paavo, kuntatalous, kuntien avainluvut ym. (extra_databases)
 │   ├── LukeHarvester (luke.py)
-│   └── TraficomTilastotHarvester (traficom_tilastot.py) — liikennetilastot
-│   (englanninkieliset otsikot haetaan /en/-puusta samalla polulla)
+│   ├── TraficomTilastotHarvester (traficom_tilastot.py) — liikennetilastot
+│   ├── EtkHarvester (etk.py) — Eläketurvakeskuksen eläketilastot
+│   └── AsubHarvester (asub.py) — Ahvenanmaan tilastot (primary_language = "sv", ei /fi/-puuta)
+│   (käännetyt otsikot haetaan /en/- ja /sv/-puusta samalla polulla)
 ├── StaticHarvester (static.py) — konfiguraatiopohjainen, ei API-kutsuja
 │   ├── FinaviaHarvester (finavia.py) — lentoliikennetilastot (XLSX)
+│   ├── FingridHarvester (fingrid.py) — sähköverkon aikasarjat (API vaatii avaimen)
 │   ├── FinlexHarvester (finlex.py) — Finlexin avoimen datan REST-rajapinta
 │   ├── FluentOutdoorsHarvester (fluentoutdoors.py) — latujen kunnossapito ja latukoneiden seuranta kunnittain
 │   ├── GtkHarvester (gtk.py)
@@ -55,6 +59,7 @@ BaseHarvester (base.py)
 │   ├── LukeKarttaHarvester (luke_kartta.py)
 │   ├── MetsakeskusHarvester (metsakeskus.py)
 │   ├── MmlHarvester (mml.py) — Maanmittauslaitos
+│   ├── OsmHarvester (mobility.py) — OpenStreetMap / Geofabrik
 │   ├── OvertureHarvester (overture.py)
 │   ├── PaituliHarvester (paituli.py) — CSC:n paikkatietopalvelu
 │   ├── PrhHarvester (prh.py) — YTJ-yrityshaku ja koodistot (bulk tulee avoindata.fi:stä)
@@ -70,6 +75,7 @@ BaseHarvester (base.py)
 ├── DigitrafficHarvester (digitraffic.py) — OpenAPI-speksien parsinta
 ├── DigitransitHarvester (digitransit.py) — kansallinen joukkoliikenne (GTFS)
 ├── EduskuntaHarvester (eduskunta.py) — eduskunnan avoin data
+├── EtsinHarvester (etsin.py) — Fairdata Etsin / Metax v3, avoimet tutkimusaineistot
 ├── FinapHarvester (finap.py) — NAP-liikennepalvelukatalogi
 ├── FmiHarvester (fmi.py) — WFS stored queries XML
 ├── KelastoHarvester (kelasto.py) — Kelaston raportit Tietotarjottimen artikkelista
@@ -79,6 +85,7 @@ BaseHarvester (base.py)
 ├── PohtivaHarvester (pohtiva.py) — puolueohjelmat (Tietoarkisto)
 ├── SanastotHarvester (sanastot.py) — Suomi.fi-sanastot
 ├── SotkanetHarvester (sotkanet.py) — THL Sotkanet REST API
+├── ThlHarvester (thl.py) — THL:n tilastokuutiot, aiheet lueteltu (SUBJECTS)
 ├── TraficomHarvester (traficom.py) — OData v4
 ├── ValtiokonttoriHarvester (valtiokonttori.py) — Valtiokonttorin tuottavuusdata
 └── VipunenHarvester (vipunen.py) — opetushallinnon tilastopalvelu (REST, kenttäskeemat)
