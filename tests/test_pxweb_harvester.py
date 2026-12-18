@@ -469,10 +469,57 @@ class TestStatfinMuutTietokannat:
             "Kuntien_talous_ja_toiminta",
             "Postinumeroalueittainen_avoin_tieto",
             "Kuntien_avainluvut",
-            "Kokeelliset_tilastot",
         } <= dbids
         # Arkisto toisi tuhansia vanhentuneita tauluja hakutuloksiin.
         assert "StatFin_Passiivi" not in dbids
+        # Poistuneet tai 400:lla vastaavat tietokannat (18.12.2026).
+        assert not {"Kokeelliset_tilastot", "Hyvinvointialueet"} & dbids
+
+    def test_paavo_ja_avainluvut_uusimmasta_vuosikansiosta(self):
+        by_id = {db.dbid: db for db in StatfinHarvester.extra_databases}
+        for dbid in ("Postinumeroalueittainen_avoin_tieto", "Kuntien_avainluvut"):
+            assert by_id[dbid].latest_year_folder, dbid
+
+    @pytest.mark.asyncio
+    async def test_uusin_vuosikansio_valitaan_juuresta(self):
+        """Tilastokeskus korvasi uusin-kansion vuosikansioilla (12/2026)."""
+        conn = _memory_db()
+        h = StatfinHarvester(conn=conn)
+        h.harvest_languages = ()
+        h.extra_databases = (
+            PxWebDatabase(dbid="Kuntien_avainluvut", slug="avainluvut", latest_year_folder=True),
+        )
+        base = h.pxweb_base_url
+        pages = {
+            f"{base}/fi/StatFin/": [],
+            f"{base}/fi/Kuntien_avainluvut/": [
+                {"id": "2019", "type": "l", "text": "2019"},
+                {"id": "2026", "type": "l", "text": "2026"},
+                {"id": "2023", "type": "l", "text": "2023"},
+                {"id": "Muut", "type": "l", "text": "Muut"},
+            ],
+            f"{base}/fi/Kuntien_avainluvut/2026/": [
+                {"id": "142h_al2026.px", "type": "t", "text": "Avainluvut", "updated": ""}
+            ],
+        }
+        seen: list[str] = []
+        assert await self._harvest(h, self._client_for(pages, seen)) == 1
+        assert not any("/2019/" in u or "/2023/" in u for u in seen)
+        assert h.root_folders == ()
+
+    @pytest.mark.asyncio
+    async def test_vuosikansion_puuttuminen_on_virhe(self):
+        conn = _memory_db()
+        h = StatfinHarvester(conn=conn)
+        h.harvest_languages = ()
+        h.extra_databases = (
+            PxWebDatabase(dbid="Kuntien_avainluvut", slug="avainluvut", latest_year_folder=True),
+        )
+        base = h.pxweb_base_url
+        pages = {f"{base}/fi/StatFin/": [], f"{base}/fi/Kuntien_avainluvut/": []}
+        with pytest.raises(RuntimeError, match="vuosikansiota"):
+            await self._harvest(h, self._client_for(pages, []))
+        assert h.root_path == "StatFin"
 
     def test_etuliitteet_ovat_yksikasitteisia(self):
         slugs = [db.slug for db in StatfinHarvester.extra_databases]
