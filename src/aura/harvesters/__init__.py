@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from aura.harvesters.asub import AsubHarvester
 from aura.harvesters.avoindata import AvoindataHarvester
 from aura.harvesters.base import BaseHarvester
 from aura.harvesters.digitraffic import DigitrafficHarvester
 from aura.harvesters.digitransit import DigitransitHarvester
 from aura.harvesters.eduskunta import EduskuntaHarvester
+from aura.harvesters.etk import EtkHarvester
+from aura.harvesters.etsin import EtsinHarvester
 from aura.harvesters.finap import FinapHarvester
 from aura.harvesters.finavia import FinaviaHarvester
 from aura.harvesters.fingrid import FingridHarvester
@@ -46,6 +49,7 @@ from aura.harvesters.static import StaticHarvester  # noqa: F401
 from aura.harvesters.stuk import StukHarvester
 from aura.harvesters.syke import SykeHarvester
 from aura.harvesters.taustakartat import TaustakartatHarvester
+from aura.harvesters.thl import ThlHarvester
 from aura.harvesters.traficom import TraficomHarvester
 from aura.harvesters.traficom_tilastot import TraficomTilastotHarvester
 from aura.harvesters.tulospalvelu import TulospalveluHarvester
@@ -66,6 +70,10 @@ HARVESTERS: dict[str, type[BaseHarvester]] = {
     "statfin": StatfinHarvester,
     "statfin-geo": StatfinGeoHarvester,
     "luke": LukeHarvester,
+    "etk": EtkHarvester,
+    "asub": AsubHarvester,
+    "etsin": EtsinHarvester,
+    "thl": ThlHarvester,
     "digitraffic": DigitrafficHarvester,
     "fintraffic": FintrafficHarvester,
     "fingrid": FingridHarvester,

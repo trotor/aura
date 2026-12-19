@@ -7,7 +7,7 @@ read-only-remotessa. Agentti voi rajata WFS/WCS/OGC-kyselyt karttalehden bbox:il
 from __future__ import annotations
 
 import sqlite3
-from typing import Any
+from typing import Any, cast
 
 from fastmcp import Context
 
@@ -248,17 +248,18 @@ def find_map_sheets(
 
 def _municipality_row(conn: sqlite3.Connection, query: str) -> sqlite3.Row | None:
     """Hae kunta nimellä (fi/sv) tai kuntakoodilla."""
-    row: sqlite3.Row | None
     if query.isdigit() and len(query) <= 3:
         code = query.zfill(3)
-        row = conn.execute("SELECT * FROM ref_municipalities WHERE code = ?", (code,)).fetchone()
+        cursor = conn.execute("SELECT * FROM ref_municipalities WHERE code = ?", (code,))
     else:
-        row = conn.execute(
+        cursor = conn.execute(
             "SELECT * FROM ref_municipalities "
             "WHERE name_fi = ? COLLATE NOCASE OR name_sv = ? COLLATE NOCASE",
             (query, query),
-        ).fetchone()
-    return row
+        )
+    # fetchone() on tyypitetty Any:ksi; mypy 2.5 ei hyväksy sen palauttamista
+    # sellaisenaan, vaikka muuttuja olisi annotoitu.
+    return cast("sqlite3.Row | None", cursor.fetchone())
 
 
 def _resolve_municipality_bbox(
