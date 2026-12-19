@@ -36,6 +36,11 @@ class PxWebDatabase(NamedTuple):
     #: ja avainsana painaa haussa kuvausta enemmän.
     keywords_fi: tuple[str, ...] = ()
     keywords_en: tuple[str, ...] = ()
+    #: Kerää vain uusin vuosikansio (``2026``), joka valitaan ajonaikaisesti
+    #: tietokannan juuresta. Tilastokeskus korvasi Paavon ja kuntien
+    #: avainlukujen ``uusin``-kansion vuosikansioilla joulukuussa 2026, ja
+    #: kovakoodattu ``uusin`` vastasi 400:lla.
+    latest_year_folder: bool = False
 
 
 class PxWebHarvester(BaseHarvester):

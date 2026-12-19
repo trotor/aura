@@ -14,7 +14,7 @@ import pytest
 from aura.database import init_db
 from aura.formats import infer_format, resource_format
 from aura.harvesters.avoindata import AvoindataHarvester
-from aura.harvesters.syke import SykeHarvester
+from aura.harvesters.luke_opendata import LukeOpendataHarvester
 from aura.preview import _pick_resource
 from aura.server import mcp  # noqa: F401 — tools-paketti tuodaan palvelimen kautta
 from aura.tools.source import _protocol
@@ -88,17 +88,22 @@ RAW = {
 }
 
 
-def test_syke_titteli_ja_kuvaus_suomeksi_ja_formaatti_urlista() -> None:
-    ds = SykeHarvester(conn=_memory_db())._to_dataset(RAW)
+# SYKE luki aiemmin CKANia ja oli source_language-asetuksen ensimmäinen
+# käyttäjä. SYKE siirtyi GeoNetworkiin 12/2026; CKAN-käytöstä testataan nyt
+# toisella lähteellä, jolla on sama asetus (source_language = "fi").
+CkanFi = LukeOpendataHarvester
+
+
+def test_ckan_titteli_ja_kuvaus_suomeksi_ja_formaatti_urlista() -> None:
+    ds = CkanFi(conn=_memory_db())._to_dataset(RAW)
     assert ds.title_fi == "Luonnonsuojelu- ja erämaa-alueet"
     assert ds.notes_fi.startswith("Valtion ja yksityisten")
-    # Kaksi viimeistä ovat CKANin omat; alussa kuratoidut kerrokset (syke.py).
     assert [r.format for r in ds.resources][-2:] == ["ZIP", "WFS"]
 
 
 def test_kaannos_voittaa_eika_kielta_oleteta_ilman_asetusta() -> None:
     raw = {**RAW, "title_translated": {"fi": "Suojelualueet", "en": "Protected areas"}}
-    ds = SykeHarvester(conn=_memory_db())._to_dataset(raw)
+    ds = CkanFi(conn=_memory_db())._to_dataset(raw)
     assert ds.title_fi == "Suojelualueet"
     # avoindata.fi:llä kieli ei ole tiedossa: otsikkoa ei kopioida.
     ds2 = AvoindataHarvester(conn=_memory_db())._to_dataset(RAW)
@@ -108,9 +113,9 @@ def test_kaannos_voittaa_eika_kielta_oleteta_ilman_asetusta() -> None:
 
 
 @pytest.mark.asyncio
-async def test_syke_harvest_tallentaa_taydennetyt_kentat() -> None:
+async def test_ckan_harvest_tallentaa_taydennetyt_kentat() -> None:
     conn = _memory_db()
-    h = SykeHarvester(conn=conn)
+    h = CkanFi(conn=conn)
     resp = MagicMock()
     resp.json.return_value = {"result": {"count": 1, "results": [RAW]}}
     resp.status_code = 200

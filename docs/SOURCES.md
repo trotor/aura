@@ -11,6 +11,8 @@ Tämä sivu dokumentoi kaikki Auran harvesteroimat datalähteet.
 - [THL:n tilastokuutiot](https://sampo.thl.fi/pivot/prod/fi/) (`thl`, 79 kuutiota 13 aiheesta) tuovat Avohilmon, Hilmon, tartuntataudit, rokotukset, syntyneet, hedelmöityshoidot, lastensuojelun, henkilöstön, terveysmenot, toimeentulotuen ja TEAviisarin. Rajapinnassa ei ole aiheluetteloa, joten aiheet on lueteltu harvesterissa. Kuutiot ovat JSON-stat-muotoisia. Lisenssi on CC BY 4.0.
 - [Fairdata Etsin](https://etsin.fairdata.fi/) (`etsin`, Metax v3, noin 5 100 aineistoa) tuo suomalaisten tutkimusorganisaatioiden avoimet tutkimusaineistot. Mukana ovat vain avoimet, julkaistut ja uusimmat versiot. Lisenssi tulee tietueesta. Luonnonvarakeskuksen avoin tutkimusdata on nyt täällä, koska opendata.luke.fi:n CKAN on lakkautettu.
 
+- SYKE luetaan nyt GeoNetworkista (`metatieto.ymparisto.fi`), koska CKAN-rajapinta poistui. StatFinin Paavo ja kuntien avainluvut kerätään uusimmasta vuosikansiosta, koska Tilastokeskus poisti `uusin`-kansion.
+
 Päivitä lähteet komennoilla `aura harvest etk`, `aura harvest asub`, `aura harvest thl` ja `aura harvest etsin`.
 
 ## Uudet lähteet 17.12.2026
@@ -287,8 +289,8 @@ Geologian tutkimuskeskus (GTK) tarjoaa Suomen kallioperä-, maaperä- ja kiviain
 
 ## SYKE (Suomen ympäristökeskus)
 
-**URL:** https://ckan.ymparisto.fi
-**API:** CKAN 3 REST (`https://ckan.ymparisto.fi/api/3/action/`)
+**URL:** https://metatieto.ymparisto.fi/geonetwork
+**API:** GeoNetworkin hakurajapinta (`https://metatieto.ymparisto.fi/geonetwork/srv/api/search/records/_search`). CKAN-portaali `ckan.ymparisto.fi` poistui joulukuussa 2026.
 **Autentikointi:** Ei tarvita
 **Datasettejä:** ~615
 **Resursseja:** ~1 200
@@ -298,7 +300,7 @@ Suomen ympäristökeskus (SYKE) julkaisee ympäristö-, vesistö- ja paikkatieto
 
 #### Harvester-toteutus
 
-`src/aura/harvesters/syke.py` — Käyttää `CkanHarvester`-kantaluokkaa. Sama `package_search`-logiikka kuin avoindata.fi:lle ja HRI:lle, mutta hakee SYKE:n omasta CKAN-portaalista (`ckan.ymparisto.fi`).
+`src/aura/harvesters/syke.py` — Lukee GeoNetworkin hakurajapintaa sivu kerrallaan. Tietueen `uuid` on sama `{GUID}` kuin vanhan CKANin tunniste, joten rivit ja rikastukset säilyvät. Lisenssi päätellään kuvailun tekstistä, ja INSPIRE-käyttörajoitus merkitsee aineiston rajatuksi.
 
 ---
 
@@ -644,7 +646,7 @@ src/aura/harvesters/
 ├── static.py         # StaticHarvester-kantaluokka
 ├── avoindata.py      # avoindata.fi (CKAN)
 ├── hri.py            # HRI (CKAN)
-├── syke.py           # SYKE (CKAN)
+├── syke.py           # SYKE (GeoNetwork)
 ├── statfin.py        # Tilastokeskus (PxWeb)
 ├── statfin_geo.py    # Tilastokeskus paikkatiedot (WFS/WMS)
 ├── luke.py           # LUKE (PxWeb)

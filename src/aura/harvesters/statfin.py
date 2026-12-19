@@ -38,11 +38,13 @@ class StatfinHarvester(PxWebHarvester):
     #: (Retry-After: 60). 0,4 s pysyy rajan alla.
     request_delay = 0.4
 
-    #: Tilastokeskuksen muut tietokannat (tarkistettu 8.10.2026).
+    #: Tilastokeskuksen muut tietokannat (tarkistettu 18.12.2026).
     #:
     #: Pois jätetyt: ``StatFin_Passiivi`` (3 615 lakkautettua taulua),
     #: ``Muuttaneiden_taustatiedot`` (vuodet 2000–2001) ja ``Check``
-    #: (tekninen). Paavosta ja kuntien avainluvuista vain ``uusin``: muut
+    #: (tekninen). ``Kokeelliset_tilastot`` on poistunut listalta, ja
+    #: ``Hyvinvointialueet`` vastaa juuressa 400:lla (18.12.2026).
+    #: Paavosta ja kuntien avainluvuista vain uusin vuosikansio: muut
     #: kansiot ovat saman taulun vanhoja vuosiversioita.
     extra_databases: tuple[PxWebDatabase, ...] = (
         PxWebDatabase(
@@ -50,7 +52,7 @@ class StatfinHarvester(PxWebHarvester):
             slug="paavo",
             keywords_fi=("Paavo", "postinumeroalue", "postinumeroalueittain", "postinumero"),
             keywords_en=("Paavo", "postal code area", "postcode"),
-            folders=("uusin",),
+            latest_year_folder=True,
             notes=(
                 "Paavo – postinumeroalueittainen avoin tieto: väestörakenne, "
                 "koulutus, tulot, talouksien koko ja elämänvaihe, asuminen, "
@@ -62,7 +64,7 @@ class StatfinHarvester(PxWebHarvester):
             slug="avainluvut",
             keywords_fi=("kuntien avainluvut", "kunta", "avainluku"),
             keywords_en=("municipal key figures", "municipality"),
-            folders=("uusin",),
+            latest_year_folder=True,
             notes=(
                 "Kuntien avainluvut: väestö, työllisyys, talous, koulutus ja "
                 "asuminen kunnittain yhdessä taulussa"
@@ -80,13 +82,6 @@ class StatfinHarvester(PxWebHarvester):
             ),
         ),
         PxWebDatabase(
-            dbid="Kokeelliset_tilastot",
-            slug="kokeelliset",
-            keywords_fi=("kokeellinen tilasto",),
-            keywords_en=("experimental statistics",),
-            notes="Tilastokeskuksen kokeellinen tilasto",
-        ),
-        PxWebDatabase(
             dbid="Maahanmuuttajat_ja_kotoutuminen",
             slug="maahanmuuttajat",
             keywords_fi=("maahanmuuttaja", "kotoutuminen", "ulkomaalaistaustainen"),
@@ -102,13 +97,6 @@ class StatfinHarvester(PxWebHarvester):
             keywords_fi=("toimipaikka", "yritys", "henkilöstö"),
             keywords_en=("establishments", "enterprises", "personnel"),
             notes="Toimipaikkalaskuri: yritysten toimipaikat ja henkilöstö alueittain",
-        ),
-        PxWebDatabase(
-            dbid="Hyvinvointialueet",
-            slug="hyvinvointialueet",
-            keywords_fi=("hyvinvointialue",),
-            keywords_en=("wellbeing services county",),
-            notes="Hyvinvointialueiden tilastotaulu",
         ),
         PxWebDatabase(
             dbid="SDG",
@@ -132,6 +120,13 @@ class StatfinHarvester(PxWebHarvester):
         instanssin attribuuteista, joten vaihto riittää. Arvot palautetaan
         aina, ettei seuraava ajo kerää StatFiniä väärällä etuliitteellä.
         """
+        folders = db.folders
+        if db.latest_year_folder:
+            latest = await self._latest_year_folder(db.dbid)
+            if not latest:
+                msg = f"[{self.name}] {db.dbid}: vuosikansiota ei löytynyt"
+                raise RuntimeError(msg)
+            folders = (latest,)
         saved = (
             self.root_path,
             self.root_folders,
@@ -141,7 +136,7 @@ class StatfinHarvester(PxWebHarvester):
             self.database_keywords_en,
         )
         self.root_path = db.dbid
-        self.root_folders = db.folders
+        self.root_folders = folders
         self.dataset_id_prefix = f"{saved[2]}-{db.slug}"
         self.notes_template = db.notes or saved[3]
         self.database_keywords_fi = db.keywords_fi
@@ -159,3 +154,15 @@ class StatfinHarvester(PxWebHarvester):
             ) = saved
         logger.info("[%s] %s: %d taulua", self.name, db.dbid, count)
         return count
+
+    async def _latest_year_folder(self, dbid: str) -> str:
+        """Tietokannan juuren suurin vuosikansio (``2026``), tai tyhjä."""
+        async with self._make_client(timeout=60.0) as client:
+            items = (await self._fetch(
+                client, f"{self.pxweb_base_url}/{self.primary_language}/{dbid}/"
+            )).json()
+        years = [
+            str(item.get("id", "")) for item in items
+            if item.get("type") == "l" and str(item.get("id", "")).isdigit()
+        ]
+        return max(years, key=int) if years else ""
