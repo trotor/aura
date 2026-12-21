@@ -21,11 +21,13 @@ import aura.server as _server
 from aura import extensions
 from aura.areas import resolve_area
 from aura.constants import parse_json_list
-from aura.database import search_datasets
+from aura.database import _has_lemma_column, search_datasets
+from aura.decompound import load_lexicon
 from aura.formats import normalize_format
 from aura.limits import MAX_SEARCH_LIMIT, clamp
 from aura.responses import AreaRef, Envelope, Model, NextAction, respond, schema_of
 from aura.server import mcp
+from aura.spelling import suggest_query
 from aura.telemetry import record_zero_result
 from aura.tools.search import (
     _batch_formats,
@@ -135,6 +137,38 @@ def _count_line(n: int, query: str, offset: int, may_have_more: bool) -> str:
     return f"{head} haulle '{query}'" + (f" ({'; '.join(parts)})" if parts else "") + "."
 
 
+def _did_you_mean(
+    conn: Any,
+    query: str,
+    source: str,
+    fmt: str,
+    organization: str,
+    access_level: str,
+    region_names: list[str] | None,
+) -> str | None:
+    """Kirjoitusvirheen korjaus, jos korjattu haku samoilla suodattimilla osuu.
+
+    Ehdotus tarjotaan vain kun se tuottaa tuloksia: tyhjään hakuun ohjaava
+    "tarkoititko" olisi pelkkää kohinaa. Hakua ei korjata hiljaa.
+    """
+    if not _has_lemma_column(conn):
+        return None
+    suggestion = suggest_query(query, load_lexicon(conn))
+    if not suggestion or suggestion == query.lower():
+        return None
+    rows = search_datasets(
+        conn,
+        suggestion,
+        limit=1,
+        source=source,
+        fmt=fmt,
+        organization=organization,
+        access_level=access_level,
+        region_names=region_names,
+    )
+    return suggestion if rows else None
+
+
 @mcp.tool(tags={"public", "quality"}, output_schema=schema_of(FindDataResult))
 async def find_data(
     query: str = "",
@@ -233,6 +267,25 @@ async def find_data(
         record_zero_result(query or region)
 
     next_actions: list[NextAction] = []
+    if query and not hits and not indicators:
+        suggestion = _did_you_mean(
+            conn, query, source, format, organization, access_level, region_names
+        )
+        if suggestion:
+            notes.append(f"Ei osumia haulle '{query}'. Tarkoititko '{suggestion}'?")
+            retry: dict[str, Any] = {"query": suggestion}
+            for key, value in (
+                ("region", region),
+                ("source", source),
+                ("format", format),
+                ("organization", organization),
+                ("access_level", access_level),
+            ):
+                if value:
+                    retry[key] = value
+            next_actions.append(
+                NextAction(tool="find_data", args=retry, why=f"Tarkoititko: {suggestion}")
+            )
     for ind in indicators[:1]:
         if ind.tool:
             args: dict[str, Any] = {"indicator": ind.id}
@@ -280,6 +333,7 @@ async def find_data(
         next_actions=next_actions,
     )
     summary = [_count_line(len(hits), query or region, offset, may_have_more)]
+    summary.extend(n for n in notes if n.startswith("Ei osumia haulle"))
     if indicators:
         summary.insert(0, f"Tunnusluku: {indicators[0].name} ({indicators[0].id}).")
     for h in hits[:_SUMMARY_HITS]:
