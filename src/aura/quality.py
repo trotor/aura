@@ -439,16 +439,26 @@ def score_all_datasets(conn: sqlite3.Connection, source: str = "") -> int:
     return count
 
 
+def _like_literal(text: str) -> str:
+    """Suojaa LIKE-jokerit (``%``, ``_``) ja suojamerkin; käytä ``ESCAPE '\\'``."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _gap_filter(source: str, organization: str) -> tuple[str, list[str]]:
-    """Lähde- ja julkaisijaehto puuteanalyyseille (julkaisija: osa nimestä riittää)."""
+    """Lähde- ja julkaisijaehto puuteanalyyseille (julkaisija: osa nimestä riittää).
+
+    Palautettu ehto sisältää vain kiinteää SQL:ää ja ``?``-paikkamerkkejä;
+    käyttäjän arvot kulkevat aina parametreina. Julkaisijan ``%`` ja ``_``
+    ovat kirjaimia, eivät jokereita.
+    """
     parts: list[str] = []
     params: list[str] = []
     if source:
         parts.append("d.source = ?")
         params.append(source)
     if organization:
-        parts.append("d.organization_title LIKE ?")
-        params.append(f"%{organization}%")
+        parts.append("d.organization_title LIKE ? ESCAPE '\\'")
+        params.append(f"%{_like_literal(organization)}%")
     return " AND ".join(parts), params
 
 
