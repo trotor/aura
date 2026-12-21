@@ -15,6 +15,22 @@ datasettiin. Lisäksi korjattiin 7 544 kuollutta resurssilinkkiä — noin
 neljännes koko katalogista.
 
 ### Added
+- **Uudet lähteet (12/2026)**: Fairdata Etsin (avoimet tutkimusaineistot
+  Metax v3 -rajapinnasta), THL:n tilastokuutiot, Eläketurvakeskuksen ja
+  ÅSUBin tilastotietokannat sekä latausverkko, Fintrafficin katalogi,
+  Fingrid ja OpenStreetMap
+- **Elävä saatavuustarkistus**: `inspect_dataset` ja aineistosivu tarkistavat
+  näytetyn aineiston resurssit kysyttäessä, ja aineistosivu merkitsee
+  vastaamattomat latauslinkit. Vain yhteysvirhe ja 404/410/5xx tarkoittavat
+  "ei saatavilla"; hidas vastaus ja 401/403/429 jäävät tilaan "ei tiedetä"
+- **"Tarkoititko"-ehdotus**: kun `find_data` ei löydä mitään, kyselyn
+  tuntemattomat sanat verrataan korpuksen sanastoon, ja korjattu haku
+  tarjotaan `next_actions`-kutsuna, jos se löytää tuloksia. Hakua ei korjata
+  hiljaa
+- **Kiinteistötunnus aluerajauksena** (`query_source`): kunnan
+  kiinteistörajat ladataan ensimmäisellä kyselyllä
+- **Metsän hinta ja arvo**: ohjaus avoimiin ja suljettuihin lähteisiin sekä
+  MML:n metsän hinta- ja arvomerkinnät kantaan
 - **Avainsanaselain** (`/avainsanat`, `/avainsana/{sana}`): jokainen
   avainsana on linkki koko sivustolla ja vie avainsanasivulle, jolla ovat sen
   aineistot, liittyvät aiheet (yhteisesiintymä) ja samankaltaiset sanat
@@ -154,6 +170,20 @@ neljännes koko katalogista.
   alussa tulostettu häviää vieritykseen
 
 ### Fixed
+- **`query_source`**: suomalaiset luvut (`9 626,06`) jäsentyvät luvuiksi;
+  paljas JSON-lista rajapinnasta ei enää väitä sivun kokoa lähteen
+  kokonaismääräksi (`total: null`, `truncated: true`); eduskunnan
+  palvelinsuodatin kokeilee tavallisia kirjoitusasuja (`orpo` → `Orpo`)
+- **`query_source`**: eduskunnan (`columnNames` + `rowData`),
+  vaalirahoituksen (heittomerkki lainausmerkkinä) ja aloitteiden rivit
+  jäsentyvät; lähteen torjunta (401/403) kerrotaan selityksen kanssa
+- Laatutyökalujen julkaisijasuodattimen `%` ja `_` ovat kirjaimia, eivät
+  LIKE-jokereita
+- SYKE haetaan GeoNetworkista, koska CKAN-rajapinta on poistunut; StatFinin
+  Paavo ja kuntien avainluvut uusimmasta vuosikansiosta
+- WFS-kerros valitaan aineiston nimen perusteella eikä ensimmäisenä;
+  HEAD-pyynnöt vastaavat kuten GET
+- `upsert_dataset` päivittää perusmuodot samalla kertaa
 - Kartan ääkköset (kahdesti koodatut merkit) ja Leafletin zoomausnapit.
 - **Taulukkoformaatit puuttuivat koneluettavien listalta**: 402 datasettiä sai
   `format_score` 40/100 samalla kun WMS-kuvapalvelu sai täydet sata, vaikka
@@ -220,6 +250,11 @@ neljännes koko katalogista.
 - mypy strict: `quality.py`:n float/int-virheet (#148)
 
 ### Data
+- **Täysi harvestointi 18.12.2026 ja siivous 19.12.**: korpus 13 897 →
+  19 512 datasettiä. Poistettiin 1 103 riviä, jotka eivät enää löydy
+  lähteestä; 884:lle löytyi korvaaja, ja niiden kuratoidut rikastukset
+  siirrettiin korvaajille. luke-opendata (CKAN lakkautettu) on nyt
+  Etsinissä
 - **Korpus siivottu: 12 819 → 11 202 datasettiä.** Poistetuista 1 593 oli
   Tilastokeskuksen vanhoja duplikaattitunnisteita, joiden osoitteet vastaavat
   HTTP 400:lla — Tilastokeskus vaihtoi PxWeb-taulujen tunniste- ja
