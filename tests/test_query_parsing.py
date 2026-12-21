@@ -133,7 +133,8 @@ async def test_eduskunta_palaa_sivusuodatukseen_kun_tasmallinen_ei_osu() -> None
     empty = json.dumps({**EDUSKUNTA, "hasMore": False, "rowData": []}).encode()
     with patch.object(fetch, "_download", _eduskunta_fake(empty, seen)):
         table = await fetch.fetch_json(MEMBERS_URL, {"lastname": ["aho"]}, 50)
-    assert len(seen) == 2
+    # "aho" ja "Aho" palvelimelta (kumpikaan ei osu), sitten koko sivu.
+    assert len(seen) == 3
     assert [r["personId"] for r in table.rows] == ["103"]
     assert table.error is None
 

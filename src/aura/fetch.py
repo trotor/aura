@@ -104,17 +104,28 @@ def _client() -> httpx.AsyncClient:
     )
 
 
+#: Suomalainen luku tuhaterottimin: ``9 626,06``. Erottimena välilyönti,
+#: sitova välilyönti tai kapea sitova välilyönti; jokainen ryhmä tasan kolme
+#: numeroa, eikä etunollaa (``00 100`` on koodi).
+_GROUPED_NUMBER = re.compile(r"-?[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?")
+
+
 def _num(value: Any) -> Any:
     """Muunna numeerinen merkkijono luvuksi, muut sellaisenaan.
 
     Etunollallinen kokonaisluku jätetään merkkijonoksi: se on koodi eikä
     luku. Postinumero ``00100`` muuttui muuten luvuksi 100 ja kuntakoodi
     ``091`` luvuksi 91 — ja kumpikaan ei enää osunut omaan suodattimeensa.
+
+    Tuhaterottimellinen ``9 626,06`` (VTV:n vaalirahoitus) jäsennetään
+    luvuksi; muu välilyönnillinen teksti (``2024 2025``) jää ennalleen.
     """
     if isinstance(value, str):
         v = value.strip()
         if re.fullmatch(r"0\d+", v):
             return value
+        if _GROUPED_NUMBER.fullmatch(v):
+            v = re.sub(r"[ \u00a0\u202f]", "", v)
         if re.fullmatch(r"-?\d+", v):
             try:
                 return int(v)
@@ -311,6 +322,16 @@ async def fetch_json(
             else "Rivit kattavat koko taulun, mutta vain täsmälleen samat arvot osuvat "
             "(ei osittaisia eikä eri kirjainkoolla kirjoitettuja)."
         )
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        used, column = query.get("columnValue"), query.get("columnName", "")
+        asked: Any = (filters or {}).get(column) if column else None
+        if isinstance(asked, list):
+            asked = asked[0] if asked else None
+        if used is not None and asked is not None and str(asked) != used:
+            server_note += (
+                f" Arvoa '{asked}' ei löytynyt sellaisenaan, joten haettiin "
+                f"kirjoitusasulla '{used}'."
+            )
     if server_filtered:
         table.notes.append(server_note)
     if not records:
@@ -339,6 +360,21 @@ async def fetch_json(
     if paged:
         table.total = None
         table.notes.append(f"Lähde palautti yhden sivun ({len(records)} riviä); rivejä on enemmän.")
+    elif (
+        reported is None
+        and not cut
+        and not (isinstance(data, dict) and "hasMore" in data)
+        and _looks_like_page(url, len(records))
+    ):
+        # Paljas lista ilman sivutustietoja (Kansalaisaloite.fi: 20 riviä):
+        # tasan sivun kokoinen vastaus on todennäköisesti ensimmäinen sivu.
+        paged = True
+        table.total = None
+        table.notes.append(
+            f"Vastauksessa oli tasan {len(records)} riviä eikä lähde kertonut "
+            "kokonaismäärää; kyse on todennäköisesti yhdestä sivusta. Katso "
+            "rajapinnan sivutusparametrit (esim. limit, offset)."
+        )
     if path and path != "$":
         table.notes.append(f"Rivit polusta '{path}'.")
     if unknown:
@@ -349,6 +385,30 @@ async def fetch_json(
         result.truncated = True
         return result
     return _finish(table, headers, rows, None, table.total if table.total is not None else total)
+
+
+#: Rajapintojen tavalliset sivukoot.
+_PAGE_SIZES = frozenset({10, 20, 25, 30, 50, 100, 200, 250, 500, 1000})
+#: Sivukokoparametrit, joiden arvoon täsmäävä rivimäärä tarkoittaa sivua.
+_PAGE_PARAMS = frozenset(
+    {"limit", "pagesize", "page_size", "perpage", "per_page", "rows", "size", "maxresults"}
+)
+
+
+def _looks_like_page(url: str, count: int) -> bool:
+    """Onko ``count`` riviä todennäköisesti yksi sivu eikä koko lähde.
+
+    Joko URL pyytää tasan sen verran (``limit=37``), tai rajapinnan osoite
+    (``/api/``) palautti tasan tavallisen sivukoon verran rivejä. Staattista
+    tiedostoa ei sivuteta.
+    """
+    if count == 0:
+        return False
+    split = urllib.parse.urlsplit(url)
+    for key, value in urllib.parse.parse_qsl(split.query):
+        if key.lower() in _PAGE_PARAMS and value.isdigit() and int(value) == count:
+            return True
+    return "/api/" in split.path.lower() and count in _PAGE_SIZES
 
 
 def _reported_total(data: Any) -> int | None:
@@ -395,16 +455,27 @@ async def _eduskunta_server_filter(
     filtered = eduskunta_filter_url(url, filters)
     if filtered == url:
         return None, url
-    try:
-        content, cut = await _download(filtered)
-        if cut and "perPage=" not in filtered:
-            # Katkaistu sivu (VaskiData) ei ole "ei osumia": pienempi sivu.
-            filtered = _with_query(filtered, perPage=str(EDUSKUNTA_SMALL_PAGE))
-            content, cut = await _download(filtered)
-        records, _path = json_records(json.loads(content.decode("utf-8", errors="replace")))
-    except (httpx.HTTPStatusError, ValueError):
-        return None, filtered
-    return ((content, cut) if records else None), filtered
+    value = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(filtered).query))["columnValue"]
+    # Palvelin vertaa kirjainkoon huomioiden: "orpo" ei osu riviin "Orpo".
+    # Kokeillaan alkuperäistä ja enintään kahta tavallista kirjoitusasua.
+    variants = list(dict.fromkeys([value, value[:1].upper() + value[1:], value.title()]))
+    for candidate in variants:
+        attempt = _with_query(filtered, columnValue=candidate)
+        try:
+            content, cut = await _download(attempt)
+            if cut and "perPage=" not in attempt:
+                # Katkaistu sivu (VaskiData) ei ole "ei osumia": pienempi sivu.
+                attempt = _with_query(attempt, perPage=str(EDUSKUNTA_SMALL_PAGE))
+                content, cut = await _download(attempt)
+            records, _path = json_records(
+                json.loads(content.decode("utf-8", errors="replace"))
+            )
+        except (httpx.HTTPStatusError, ValueError):
+            # Tuntematon sarake (400) ei korjaannu kirjainkoolla.
+            return None, attempt
+        if records:
+            return (content, cut), attempt
+    return None, filtered
 
 
 #: Eduskunnan sivukoko, kun oletussivu (100 riviä) ei mahdu latausrajaan.
