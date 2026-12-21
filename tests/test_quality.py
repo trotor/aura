@@ -288,6 +288,55 @@ class TestMetadataGaps:
         assert len(report["sources"]) == 1
         assert report["sources"][0]["source"] == "a"
 
+    def test_gaps_by_organization_matches_part_of_name(self):
+        conn = _memory_db()
+        upsert_dataset(conn, Dataset(
+            id="hki", name="hki", title="H", source="a",
+            organization_title="Helsingin kaupunki",
+        ))
+        conn.commit()
+
+        report = analyze_metadata_gaps(conn, organization="helsingin")
+        assert report["totals"]["total"] == 1
+
+    @pytest.mark.parametrize("pattern", ["%", "_", "100%_", "\\"])
+    def test_organization_wildcards_are_literal(self, pattern):
+        """Julkaisijahaun %, _ ja \\ ovat kirjaimia, eivät LIKE-jokereita."""
+        conn = _memory_db()
+        upsert_dataset(conn, Dataset(
+            id="x", name="x", title="X", source="a",
+            organization_title="Helsingin kaupunki",
+        ))
+        conn.commit()
+
+        assert analyze_metadata_gaps(conn, organization=pattern)["totals"]["total"] == 0
+        assert suggest_improvements(conn, organization=pattern) == []
+
+    def test_organization_literal_percent_still_matches(self):
+        conn = _memory_db()
+        upsert_dataset(conn, Dataset(
+            id="p", name="p", title="P", source="a",
+            organization_title="Org 100% avoin",
+        ))
+        conn.commit()
+
+        assert analyze_metadata_gaps(conn, organization="100%")["totals"]["total"] == 1
+
+    @pytest.mark.parametrize("value", [
+        "x' OR '1'='1",
+        "'; DROP TABLE datasets; --",
+        "%' UNION SELECT 1,2,3,4,5,6,7,8 --",
+    ])
+    def test_filter_values_are_bound_not_interpolated(self, value):
+        conn = _memory_db()
+        upsert_dataset(conn, Dataset(id="d", name="d", title="D", source="a"))
+        conn.commit()
+
+        assert analyze_metadata_gaps(conn, source=value, organization=value)[
+            "totals"]["total"] == 0
+        assert suggest_improvements(conn, source=value, organization=value) == []
+        assert conn.execute("SELECT COUNT(*) FROM datasets").fetchone()[0] == 1
+
     def test_suggest_improvements_empty(self):
         conn = _memory_db()
         suggestions = suggest_improvements(conn)
