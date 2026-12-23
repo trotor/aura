@@ -331,13 +331,13 @@ Karttatiilipalvelut joita voi käyttää sovellusten pohjakarttoina. Sisältää
 ## Overture Maps
 
 **URL:** https://overturemaps.org
-**Tyyppi:** GeoParquet (S3 + HTTPS)
+**Tyyppi:** GeoParquet (S3) + STAC-luettelo
 **Autentikointi:** Ei tarvita
 **Datasettejä:** 6
 **Resursseja:** 12
 **Arvioitu koko:** ~215 GB
 
-Overture Maps Foundation tuottaa avoimen, maailmanlaajuisen kartta-aineiston GeoParquet-muodossa. Data on saatavilla S3:ssä ja source.coop:ssa. Jokaiselle teemalle kaksi resurssia: S3 GeoParquet ja HTTPS-lataus.
+Overture Maps Foundation tuottaa avoimen, maailmanlaajuisen kartta-aineiston GeoParquet-muodossa. Data on saatavilla S3:ssä. Jokaiselle teemalle kaksi resurssia: S3 GeoParquet ja STAC-luettelo, joka luettelee tiedostot. Overture säilyttää vain kaksi viimeisintä kuukausijulkaisua, joten keräin lukee uusimman tunnuksen STAC-luettelosta.
 
 | Teema | Kuvaus | Arvioitu koko |
 |-------|--------|---------------|

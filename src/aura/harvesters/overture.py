@@ -2,11 +2,26 @@
 
 from __future__ import annotations
 
+import json
+import logging
+import re
+from typing import Any
+
+import httpx
+
 from aura.harvesters.static import StaticHarvester
 
-OVERTURE_RELEASE = "2026-02-18.0"
-S3_BASE = f"s3://overturemaps-us-west-2/release/{OVERTURE_RELEASE}/theme"
-SOURCE_COOP_BASE = f"https://data.source.coop/overture/overture-{OVERTURE_RELEASE}"
+logger = logging.getLogger(__name__)
+
+# Overture pitää S3:ssa vain kaksi viimeisintä kuukausijulkaisua, joten kiinteä
+# versio vanhenee parissa kuukaudessa. harvest() lukee uusimman STAC-luettelosta;
+# tämä on varalla, jos luettelo ei vastaa.
+FALLBACK_RELEASE = "2026-12-16.0"
+STAC_BASE = "https://stac.overturemaps.org"
+S3_BASE = "s3://overturemaps-us-west-2/release"
+
+_RELEASE_PLACEHOLDER = "%RELEASE%"
+_RELEASE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}\.\d+")
 
 
 def _theme(
@@ -29,14 +44,14 @@ def _theme(
                 "name": f"{title} (S3 GeoParquet)",
                 "name_fi": f"{title} — S3 GeoParquet",
                 "format": "GeoParquet",
-                "url": f"{S3_BASE}={theme_id}/",
+                "url": f"{S3_BASE}/{_RELEASE_PLACEHOLDER}/theme={theme_id}/",
             },
             {
-                "id": f"overture-{theme_id}-https",
-                "name": f"{title} (source.coop)",
-                "name_fi": f"{title} — HTTPS-lataus",
-                "format": "GeoParquet",
-                "url": f"{SOURCE_COOP_BASE}/theme={theme_id}/",
+                "id": f"overture-{theme_id}-stac",
+                "name": f"{title} (STAC)",
+                "name_fi": f"{title} — STAC-luettelo",
+                "format": "JSON",
+                "url": f"{STAC_BASE}/{_RELEASE_PLACEHOLDER}/{theme_id}/catalog.json",
             },
         ],
     }
@@ -46,7 +61,7 @@ _DUCKDB_EXAMPLE = (
     "DuckDB-esimerkki Suomen rajauksella:\n"
     "```sql\n"
     "SELECT * FROM read_parquet('s3://overturemaps-us-west-2/release/"
-    f"{OVERTURE_RELEASE}/theme={{theme}}/type={{type}}/*')\n"
+    f"{_RELEASE_PLACEHOLDER}/theme={{theme}}/type={{type}}/*')\n"
     "WHERE bbox.xmin > 19.5 AND bbox.xmax < 31.6\n"
     "  AND bbox.ymin > 59.7 AND bbox.ymax < 70.1;\n"
     "```"
@@ -58,7 +73,7 @@ class OvertureHarvester(StaticHarvester):
 
     Overture Maps on Linux Foundationin alainen hanke joka tuottaa
     avoimen, maailmanlaajuisen kartta-aineiston GeoParquet-muodossa.
-    Data on saatavilla S3:ssä ja source.coop:ssa.
+    Data on saatavilla S3:ssä; tiedostot luetellaan STAC-luettelossa.
     """
 
     name = "overture"
@@ -125,3 +140,36 @@ class OvertureHarvester(StaticHarvester):
             40,
         ),
     ]
+
+    async def harvest(self) -> int:
+        release = await self._latest_release()
+        logger.info("[%s] Julkaisu: %s", self.name, release)
+        self.datasets_config = self._with_release(release)
+        return await super().harvest()
+
+    async def _latest_release(self) -> str:
+        """Lue uusimman julkaisun tunnus STAC-luettelosta."""
+        try:
+            async with self._make_client() as client:
+                response = await self._fetch(client, f"{STAC_BASE}/catalog.json")
+            latest = response.json().get("latest")
+        except (httpx.HTTPError, ValueError, AttributeError) as exc:
+            logger.warning(
+                "[%s] STAC-luettelo ei vastaa (%s), käytetään julkaisua %s",
+                self.name, exc, FALLBACK_RELEASE,
+            )
+            return FALLBACK_RELEASE
+        if not isinstance(latest, str) or not _RELEASE_PATTERN.fullmatch(latest):
+            logger.warning(
+                "[%s] Outo julkaisutunnus %r, käytetään julkaisua %s",
+                self.name, latest, FALLBACK_RELEASE,
+            )
+            return FALLBACK_RELEASE
+        return latest
+
+    @classmethod
+    def _with_release(cls, release: str) -> list[dict[str, Any]]:
+        """Palauta konfiguraatio, jossa paikkamerkit on korvattu julkaisulla."""
+        raw = json.dumps(cls.datasets_config)
+        config: list[dict[str, Any]] = json.loads(raw.replace(_RELEASE_PLACEHOLDER, release))
+        return config
