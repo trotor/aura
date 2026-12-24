@@ -170,6 +170,10 @@ neljännes koko katalogista.
   alussa tulostettu häviää vieritykseen
 
 ### Fixed
+- **PxWeb-taulut löytyvät tilaston nimellä**: kansion nimi
+  ("Yritystukitilasto") tallentuu avainsanaksi ja kuvaukseen, aiemmin vain
+  koodi (`yrtt`). Lisäksi "yritystuet" tulkittiin sanaksi "yritys", joten
+  haku nosti kärkeen puoluerahoituksen
 - **`query_source`**: suomalaiset luvut (`9 626,06`) jäsentyvät luvuiksi;
   paljas JSON-lista rajapinnasta ei enää väitä sivun kokoa lähteen
   kokonaismääräksi (`total: null`, `truncated: true`); eduskunnan

@@ -298,6 +298,16 @@ class TestPoikkeukset:
             pytest.skip("simplemma puuttuu")
         assert lemma(token) == "puu"
 
+    @pytest.mark.parametrize(
+        "token",
+        ["yritystuki", "yritystuet", "yritystuen", "yritystukea", "yritystukia", "yritystukien"],
+    )
+    def test_yritystuki_ei_ole_yritys(self, token: str) -> None:
+        """Haku "yritystuet" haki sanaa "yritys" ja löysi puoluerahoituksen (23.12.2026)."""
+        if not LEMMATIZER_AVAILABLE:
+            pytest.skip("simplemma puuttuu")
+        assert lemma(token) == "yritystuki"
+
     def test_oikeat_tulokset_ennallaan(self) -> None:
         if not LEMMATIZER_AVAILABLE:
             pytest.skip("simplemma puuttuu")

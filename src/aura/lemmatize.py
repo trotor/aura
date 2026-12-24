@@ -90,6 +90,14 @@ LEMMA_OVERRIDES: dict[str, str] = {
     "puiden": "puu",
     "puuta": "puu",
     "puista": "puu",
+    # "yritystuki" → "yritys" teki hausta "yritystuet" haun "yritys": kärkeen
+    # nousi puoluerahoitus eikä yritystukitilasto (23.12.2026).
+    "yritystuki": "yritystuki",
+    "yritystuet": "yritystuki",
+    "yritystuen": "yritystuki",
+    "yritystukea": "yritystuki",
+    "yritystukia": "yritystuki",
+    "yritystukien": "yritystuki",
 }
 
 

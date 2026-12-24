@@ -15,6 +15,9 @@ from aura.models import Dataset, Resource
 
 logger = logging.getLogger(__name__)
 
+#: Tilaston nimen aihe: "Yritystukitilasto" → "Yritystuki".
+_STATISTIC_NAME_RE = re.compile(r"\b(\w{4,})tilasto(?:t)?\b", re.IGNORECASE)
+
 
 class PxWebDatabase(NamedTuple):
     """Yksi PxWeb-palvelimen tietokanta (``/api/v1/fi/<dbid>/``).
@@ -139,8 +142,13 @@ class PxWebHarvester(BaseHarvester):
         client: httpx.AsyncClient,
         url: str,
         path: str,
+        folders: tuple[str, ...] = (),
     ) -> int:
-        """Käy rekursiivisesti läpi PxWeb-puun."""
+        """Käy rekursiivisesti läpi PxWeb-puun.
+
+        ``folders`` on polun kansioiden nimet. Tilaston nimi on vain siellä:
+        polussa on koodi (``yrtt``), eikä taulun otsikko mainitse tilastoa.
+        """
         try:
             response = await self._fetch(client, url)
             items = response.json()
@@ -155,9 +163,15 @@ class PxWebHarvester(BaseHarvester):
 
             if item_type == "l":
                 sub_url = f"{url}{item_id}/"
-                count += await self._crawl_folder(client, sub_url, f"{path}/{item_id}")
+                name = str(item.get("text", "")).strip()
+                count += await self._crawl_folder(
+                    client,
+                    sub_url,
+                    f"{path}/{item_id}",
+                    (*folders, name) if name else folders,
+                )
             elif item_type == "t":
-                dataset = self._table_to_dataset(item, path, url)
+                dataset = self._table_to_dataset(item, path, url, folders)
                 upsert_dataset(self.conn, dataset)
                 count += 1
 
@@ -209,7 +223,13 @@ class PxWebHarvester(BaseHarvester):
             elif item.get("type") == "t" and text:
                 into[f"{path}/{item_id}"] = (text, folders)
 
-    def _table_to_dataset(self, item: dict[str, Any], path: str, base_url: str) -> Dataset:
+    def _table_to_dataset(
+        self,
+        item: dict[str, Any],
+        path: str,
+        base_url: str,
+        folders: tuple[str, ...] = (),
+    ) -> Dataset:
         """Muunna PxWeb-taulu Dataset-olioksi."""
         table_id = item.get("id", "")
         title = item.get("text", "")
@@ -237,6 +257,14 @@ class PxWebHarvester(BaseHarvester):
         title_fi = title
         if self.primary_language == "sv":
             title_fi, title_sv = "", title
+        # Muunkieliset kansioiden nimet eivät kuulu suomenkielisiin kenttiin.
+        names = folders if self.primary_language == "fi" else ()
+        statistic = f": {' / '.join(names)}" if names else ""
+        keywords_fi = [
+            *self.database_keywords_fi,
+            *self._path_to_keywords(path),
+            *self._folder_keywords(names),
+        ]
         extra: dict[str, Any] = {}
         if self.geographical_coverage:
             extra["geographical_coverage"] = list(self.geographical_coverage)
@@ -249,13 +277,13 @@ class PxWebHarvester(BaseHarvester):
             title_en=title_en,
             title_sv=title_sv,
             keywords_en=[*self.database_keywords_en, *(f for f in folders_en if f)],
-            notes_fi=f"{self.notes_template}. Polku: {path}/{table_id}",
+            notes_fi=f"{self.notes_template}{statistic}. Polku: {path}/{table_id}",
             update_frequency=freq,
             organization_id=self.org_id,
             organization_name=self.org_name,
             organization_title=self.org_title,
             metadata_modified=updated,
-            keywords_fi=[*self.database_keywords_fi, *self._path_to_keywords(path)],
+            keywords_fi=list(dict.fromkeys(keywords_fi)),
             num_resources=2,
             resources=[
                 Resource(
@@ -415,3 +443,15 @@ class PxWebHarvester(BaseHarvester):
         parts = path.split("/")
         skip = {self.root_path, *self.root_folders}
         return [p for p in parts if p and p not in skip]
+
+    @staticmethod
+    def _folder_keywords(folders: tuple[str, ...]) -> list[str]:
+        """Kansioiden nimet ja niiden tilastojen aiheet avainsanoiksi.
+
+        Aihe tarvitaan erikseen, koska yhdyssana indeksoituu yhtenä sanana:
+        haku "yritystuki" ei osu sanaan "Yritystukitilasto".
+        """
+        keywords: list[str] = []
+        for name in folders:
+            keywords += [name, *_STATISTIC_NAME_RE.findall(name)]
+        return keywords

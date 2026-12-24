@@ -6,7 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from aura.database import get_enrichments, init_db
+from aura.database import get_enrichments, init_db, search_datasets
+from aura.harvesters.asub import AsubHarvester
 from aura.harvesters.luke import LukeHarvester
 from aura.harvesters.pxweb import PxWebDatabase, PxWebHarvester
 from aura.harvesters.statfin import StatfinHarvester
@@ -140,6 +141,81 @@ class TestPathToKeywords:
     def test_luke_filters_root(self):
         h = LukeHarvester(conn=_memory_db())
         assert h._path_to_keywords("LUKE/metsa") == ["metsa"]
+
+
+async def _crawl(h: PxWebHarvester, root: str, pages: dict[str, list[dict[str, str]]]) -> None:
+    """Kerää puu ``pages`` (osoite → kansion sisältö) juuresta ``https://x/``."""
+
+    async def fake_get(url, **_):
+        resp = MagicMock()
+        resp.json.return_value = pages[url]
+        resp.raise_for_status = MagicMock()
+        return resp
+
+    client = AsyncMock()
+    client.get = AsyncMock(side_effect=fake_get)
+    await h._crawl_folder(client, "https://x/", root)
+
+
+class TestFolderNames:
+    """Kansion nimi kertoo tilaston, jota taulun otsikko ei mainitse.
+
+    Yritystukitilaston taulut ovat otsikoltaan "Maksetut ja myönnetyt suorat
+    tuet ...", ja avainsanana oli vain kansion koodi ``yrtt``. Haku
+    "yritystuet" ei siksi löytänyt niitä (23.12.2026).
+    """
+
+    YRTT = {
+        "https://x/": [{"id": "yrtt", "type": "l", "text": "Yritystukitilasto"}],
+        "https://x/yrtt/": [
+            {
+                "id": "13zn.px",
+                "type": "t",
+                "text": "13zn -- Maksetut ja myönnetyt suorat tuet toimialoittain, 2022-2025",
+                "updated": "",
+            },
+        ],
+    }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("query", ["yritystuet", "yritystuki", "yritystukitilasto"])
+    async def test_table_is_found_by_statistic_name(self, query: str):
+        conn = _memory_db()
+        await _crawl(StatfinHarvester(conn=conn), "StatFin", self.YRTT)
+        assert [r["id"] for r in search_datasets(conn, query)] == ["statfin-13zn.px"]
+
+    @pytest.mark.asyncio
+    async def test_description_names_the_statistic(self):
+        conn = _memory_db()
+        await _crawl(StatfinHarvester(conn=conn), "StatFin", self.YRTT)
+        notes, keywords = conn.execute("SELECT notes_fi, keywords_fi FROM datasets").fetchone()
+        assert notes == (
+            "Tilastokeskuksen tilastotaulu: Yritystukitilasto. Polku: StatFin/yrtt/13zn.px"
+        )
+        assert json.loads(keywords) == ["yrtt", "Yritystukitilasto", "Yritystuki"]
+
+    @pytest.mark.asyncio
+    async def test_every_folder_level_is_kept(self):
+        conn = _memory_db()
+        await _crawl(LukeHarvester(conn=conn), "LUKE", {
+            "https://x/": [{"id": "maa", "type": "l", "text": "MAATALOUSTILASTOT"}],
+            "https://x/maa/": [{"id": "lihtuo", "type": "l", "text": "Lihantuotanto"}],
+            "https://x/maa/lihtuo/": [
+                {"id": "a.px", "type": "t", "text": "Teurasmäärät", "updated": ""},
+            ],
+        })
+        keywords = json.loads(conn.execute("SELECT keywords_fi FROM datasets").fetchone()[0])
+        assert keywords == ["maa", "lihtuo", "MAATALOUSTILASTOT", "MAATALOUS", "Lihantuotanto"]
+
+    @pytest.mark.asyncio
+    async def test_swedish_folder_names_stay_out_of_finnish_fields(self):
+        conn = _memory_db()
+        await _crawl(AsubHarvester(conn=conn), "Statistik", {
+            "https://x/": [{"id": "AR", "type": "l", "text": "Arbetsmarknad"}],
+            "https://x/AR/": [{"id": "a.px", "type": "t", "text": "Arbetslösa", "updated": ""}],
+        })
+        notes, keywords = conn.execute("SELECT notes_fi, keywords_fi FROM datasets").fetchone()
+        assert "Arbetsmarknad" not in notes + keywords
 
 
 class TestCrawl:
