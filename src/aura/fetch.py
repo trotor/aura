@@ -40,6 +40,7 @@ from typing import Any
 import httpx
 
 from aura.constants import user_agent
+from aura.formats import is_zipped_csv
 from aura.net import public_client
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,8 @@ logger = logging.getLogger(__name__)
 TIMEOUT = 30.0
 MAX_DOWNLOAD_BYTES = 2_097_152  # 2 MB
 MAX_ROWS = 500
+#: Leveässä muodossa (vuodet sarakkeina) palautettavien solujen katto.
+MAX_CELLS = 5000
 DEFAULT_ROWS = 50
 
 #: Kuinka monta arvoa suodattamattomasta aikadimensiosta otetaan.
@@ -94,6 +97,8 @@ class Table:
     layer: str | None = None
     #: WFS: kerros valittiin aineiston nimen perusteella (``wfs.choose_layer``).
     layer_matched: bool = False
+    #: Onko luetussa vastauksessa rivejä tämän sivun jälkeen (None = ei tiedetä).
+    more_rows: bool | None = None
 
 
 def _client() -> httpx.AsyncClient:
@@ -188,8 +193,14 @@ def csv_dialect(first_line: str) -> tuple[str, str]:
 
 
 async def fetch_csv(
-    url: str, filters: dict[str, list[str]] | None, columns: list[str] | None, max_rows: int
+    url: str,
+    filters: dict[str, list[str]] | None,
+    columns: list[str] | None,
+    max_rows: int,
+    offset: int = 0,
 ) -> Table:
+    if is_zipped_csv(url):
+        return await fetch_zipped_csv(url, filters, columns, max_rows, offset)
     content, cut = await _download(url)
     text = content.decode("utf-8-sig", errors="replace")
     if cut:
@@ -210,6 +221,137 @@ async def fetch_csv(
         table.error_code = "unknown_filter"
         table.error = f"Tuntemattomat sarakkeet: {', '.join(unknown)}. Sarakkeet: {headers}"
     return _finish(table, headers, rows, columns, total)
+
+
+def _decode_line(line: bytes, encoding: str) -> str:
+    return line.decode(encoding, errors="replace").rstrip("\r")
+
+
+async def fetch_zipped_csv(
+    url: str,
+    filters: dict[str, list[str]] | None,
+    columns: list[str] | None,
+    max_rows: int,
+    offset: int = 0,
+    client: httpx.AsyncClient | None = None,
+) -> Table:
+    """Zipattu CSV virtana (``aura.csvzip``), suodatus rivi kerrallaan.
+
+    Suodattimien kanssa tiedosto luetaan loppuun, jotta osumien määrä on
+    oikea. Ilman niitä luetaan vain sivun verran, ja määrä jää tuntemattomaksi.
+    """
+    from aura import vaalitulos
+    from aura.csvzip import BadArchiveError, Reader
+
+    table = Table(protocol="csv", request_url=url)
+    layout = vaalitulos.layout_for(url)
+    fields: list[vaalitulos.Column] = list(layout.columns) if layout else []
+    encoding = "iso-8859-1" if layout else "utf-8"
+    delimiter, quotechar = ";", '"'
+    tests: list[tuple[int, Any]] | None = None
+    shown: list[int] = []
+    rows: list[dict[str, Any]] = []
+    matched = 0
+    reader = Reader(url, client)
+
+    def prepare() -> bool:
+        """Sarakkeet tunnetaan: tulkitse suodattimet ja näytettävät sarakkeet."""
+        nonlocal tests, shown
+        index = {c.name.lower(): i for i, c in enumerate(fields)}
+        unknown = [f for f in [*(filters or {}), *(columns or [])] if f.lower() not in index]
+        if unknown:
+            table.error_code = "unknown_filter"
+            table.error = (
+                f"Tuntemattomat sarakkeet: {', '.join(unknown)}. "
+                f"Sarakkeet: {[c.name for c in fields]}"
+            )
+            return False
+        chosen = columns or (
+            [*layout.core, *(filters or {})] if layout else [c.name for c in fields]
+        )
+        shown = sorted({index[c.lower()] for c in chosen})
+        tests = [
+            (index[f.lower()], fields[index[f.lower()]].accepts(values))
+            for f, values in (filters or {}).items()
+        ]
+        # Täsmälliset ehdot ensin: ne ovat halpoja ja karsivat eniten.
+        tests.sort(key=lambda t: fields[t[0]].kind == vaalitulos.TEXT)
+        return True
+
+    def split(text: str) -> list[str]:
+        if layout or quotechar not in text:
+            return text.split(delimiter)
+        return next(csv.reader([text], delimiter=delimiter, quotechar=quotechar), [])
+
+    try:
+        if fields and not prepare():
+            return table
+        batches = reader.batches()
+        try:
+            async for batch in batches:
+                for line in batch:
+                    if not line.strip():
+                        continue
+                    text = _decode_line(line, encoding)
+                    if tests is None:
+                        text = text.lstrip("\ufeff")
+                        delimiter, quotechar = csv_dialect(text)
+                        fields = [vaalitulos.Column(h.strip()) for h in split(text)]
+                        if not prepare():
+                            return table
+                        continue
+                    cells = split(text)
+                    if len(cells) < len(fields):
+                        cells += [""] * (len(fields) - len(cells))
+                    if not all(accepts(cells[i]) for i, accepts in tests):
+                        continue
+                    matched += 1
+                    if offset < matched <= offset + max_rows:
+                        rows.append(
+                            {
+                                fields[i].name: fields[i].value(cells[i])
+                                if layout
+                                else _num(cells[i])
+                                for i in shown
+                            }
+                        )
+                    elif not tests and matched > offset:
+                        break
+                else:
+                    continue
+                break
+        finally:
+            await batches.aclose()  # type: ignore[attr-defined]
+    except BadArchiveError as exc:
+        table.error_code = "bad_archive"
+        table.error = f"Zipattua CSV:tä ei voitu lukea: {exc}."
+        return table
+
+    table.columns = [fields[i].name for i in shown]
+    table.rows = rows
+    if reader.complete:
+        table.total = matched
+        table.truncated = matched > offset + len(rows)
+    else:
+        table.truncated = True
+        if filters:
+            table.notes.append(
+                "Tiedostoa ei luettu loppuun (koko- tai aikaraja): osumia voi puuttua, eikä "
+                "kokonaismäärää tiedetä."
+            )
+        else:
+            table.notes.append(
+                "Ilman suodattimia luettiin vain tiedoston alku; rivien määrää ei tiedetä."
+            )
+    if layout:
+        table.notes.append(
+            "Sarakkeiden nimet ovat oikeusministeriön tiedostokuvauksesta "
+            f"(https://{vaalitulos.HOST}/{layout.election}/ohje/); tiedostossa itsessään ei ole "
+            "otsikoita. Jokainen aluetaso on omana rivinään: älä laske tasoja yhteen."
+        )
+        if not filters:
+            table.notes.append("Sarakkeet: " + ", ".join(c.name for c in fields))
+    return table
 
 
 def _finish(
@@ -604,9 +746,15 @@ def _odata_literal(value: str) -> str:
 
 
 async def fetch_odata(
-    url: str, filters: dict[str, list[str]] | None, columns: list[str] | None, max_rows: int
+    url: str,
+    filters: dict[str, list[str]] | None,
+    columns: list[str] | None,
+    max_rows: int,
+    offset: int = 0,
 ) -> Table:
     params: dict[str, str] = {"$top": str(max_rows), "$count": "true"}
+    if offset:
+        params["$skip"] = str(offset)
     if filters:
         parts = []
         for f, values in filters.items():
@@ -626,7 +774,8 @@ async def fetch_odata(
     headers = [k for k in (rows[0].keys() if rows else []) if not k.startswith("@")]
     total = data.get("@odata.count") if isinstance(data, dict) else None
     clean = [{h: r.get(h) for h in headers} for r in rows]
-    return _finish(table, headers, clean, None, int(total) if total is not None else None)
+    table.total = int(total) if total is not None else None
+    return _finish(table, headers, clean, None, table.total)
 
 
 # --- WFS ---
@@ -873,6 +1022,7 @@ def describe_dimensions(meta: dict[str, Any]) -> list[dict[str, Any]]:
                 "time": _is_time(var),
                 "area": _is_area(var),
                 "optional": bool(var.get("elimination")),
+                "span": f"{values[0]}-{values[-1]}" if _is_time(var) and values else None,
                 "examples": [{"code": c, "text": t} for c, t in examples],
             }
         )
@@ -968,6 +1118,7 @@ async def fetch_pxweb(
     max_rows: int,
     conn: sqlite3.Connection | None = None,
     area: str = "",
+    offset: int = 0,
 ) -> Table:
     meta = await pxweb_metadata(api_url)
     variables: list[dict[str, Any]] = meta.get("variables", [])
@@ -1048,15 +1199,47 @@ async def fetch_pxweb(
         table.error = f"PxWeb HTTP {resp.status_code}: {resp.text[:300]}"
         return table
     data = resp.json()
-    rows, code_map, total = flatten_jsonstat(data, max_rows)
+    wide = _wide_dimension(data, variables, max_rows)
+    rows, code_map, total = flatten_jsonstat(data, max_rows, offset, wide)
     table.codes = code_map
-    columns = [data["dimension"][d].get("label", d) for d in data.get("id", [])] + ["value"]
+    columns = [data["dimension"][d].get("label", d) for d in data.get("id", []) if d != wide]
+    if wide:
+        name = data["dimension"][wide].get("label", wide)
+        years = list(code_map[name])
+        columns += years
+        table.notes.append(
+            f"{name} on sarakkeina ({years[0]}–{years[-1]}): soluja oli enemmän kuin rivejä "
+            f"mahtuu (max_rows {max_rows}). Rivi = yksi yhdistelmä muista dimensioista."
+        )
+    else:
+        columns.append("value")
     if any("status" in r for r in rows):
         columns.append("status")
     unit = _unit(data)
     if unit:
         table.notes.append(f"Yksikkö: {unit}.")
+    table.total = total
     return _finish(table, columns, rows, None, total)
+
+
+def _wide_dimension(
+    data: dict[str, Any], variables: list[dict[str, Any]], max_rows: int
+) -> str | None:
+    """Aikadimensio, jos vastaus ei mahdu riveihin solu kerrallaan.
+
+    50 rivin oletus täyttyi kolmesta alueesta, kahdesta sukupuolesta ja
+    yhdeksästä vuodesta, ja loput alueet jäivät pois (aura-pro#39). Mahtuva
+    vastaus pysyy ennallaan. Ehto ei riipu ``offset``istä, jotta sivut ovat
+    samassa muodossa.
+    """
+    sizes = dict(zip(data.get("id", []), data.get("size", []), strict=False))
+    cells = 1
+    for size in sizes.values():
+        cells *= size
+    if cells <= max_rows:
+        return None
+    time = next((v["code"] for v in variables if _is_time(v)), None)
+    return time if time and sizes.get(time, 1) > 1 else None
 
 
 def _example_filters(variables: list[dict[str, Any]]) -> dict[str, list[str]]:
@@ -1082,13 +1265,18 @@ def _unit(data: dict[str, Any]) -> str:
 
 
 def flatten_jsonstat(
-    data: dict[str, Any], max_rows: int
+    data: dict[str, Any], max_rows: int, offset: int = 0, wide: str | None = None
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, str]], int]:
-    """json-stat2 → rivit nimillä + koodikartta. Palauttaa (rivit, koodit, kokonaismäärä)."""
+    """json-stat2 → rivit nimillä + koodikartta. Palauttaa (rivit, koodit, rivien määrä).
+
+    ``wide`` on dimensio, jonka arvot tulevat sarakkeiksi (aika). Silloin
+    ``status`` on sanakirja sarakkeittain, ja soluja palautetaan enintään
+    ``MAX_CELLS``. Ilman sitä jokainen solu on oma rivinsä (``value``).
+    """
     ids: list[str] = data.get("id", [])
     sizes: list[int] = data.get("size", [])
     dims = data.get("dimension", {})
-    ordered: list[list[tuple[str, str]]] = []
+    ordered: list[list[str]] = []
     labels: list[str] = []
     codes: dict[str, dict[str, str]] = {}
     for dim_id in ids:
@@ -1100,32 +1288,51 @@ def flatten_jsonstat(
             order = [c for c, _ in sorted(index.items(), key=lambda x: x[1])]
         else:
             order = list(index)
-        pairs = [(c, lab.get(c, c)) for c in order]
-        ordered.append(pairs)
+        ordered.append([lab.get(c, c) for c in order])
         name = info.get("label", dim_id)
         labels.append(name)
-        codes[name] = {t: c for c, t in pairs}
+        codes[name] = {lab.get(c, c): c for c in order}
     values = data.get("value", [])
     status = data.get("status") or {}
+
+    def cell(flat: int) -> tuple[Any, Any]:
+        if isinstance(status, dict):
+            mark = status.get(str(flat))
+        else:
+            mark = status[flat] if flat < len(status) else None
+        return (values[flat] if flat < len(values) else None), mark
+
+    # Solun paikka = summa(paikka dimensiossa × askel); viimeinen vaihtuu nopeimmin.
+    strides = [1] * len(ids)
+    for i in range(len(ids) - 2, -1, -1):
+        strides[i] = strides[i + 1] * sizes[i + 1]
+    pivot = ids.index(wide) if wide in ids else None
+    row_dims = [i for i in range(len(ids)) if i != pivot]
     total = 1
-    for s in sizes:
-        total *= s
+    for i in row_dims:
+        total *= sizes[i]
+    if pivot is not None:
+        max_rows = max(1, min(max_rows, MAX_CELLS // max(1, sizes[pivot])))
     rows: list[dict[str, Any]] = []
-    for flat in range(min(total, max_rows)):
-        rem = flat
-        pos = [0] * len(ids)
-        for i in range(len(ids) - 1, -1, -1):
+    for number in range(offset, min(total, offset + max_rows)):
+        rem, base = number, 0
+        pos: dict[int, int] = {}
+        for i in reversed(row_dims):
             pos[i] = rem % sizes[i]
             rem //= sizes[i]
-        row: dict[str, Any] = {labels[i]: ordered[i][pos[i]][1] for i in range(len(ids))}
-        value = values[flat] if flat < len(values) else None
-        row["value"] = value
-        st = (
-            status.get(str(flat))
-            if isinstance(status, dict)
-            else (status[flat] if isinstance(status, list) and flat < len(status) else None)
-        )
-        if st:
-            row["status"] = st
+            base += pos[i] * strides[i]
+        row: dict[str, Any] = {labels[i]: ordered[i][pos[i]] for i in row_dims}
+        if pivot is None:
+            row["value"], mark = cell(base)
+            if mark:
+                row["status"] = mark
+        else:
+            marks: dict[str, Any] = {}
+            for k, column in enumerate(ordered[pivot]):
+                row[column], mark = cell(base + k * strides[pivot])
+                if mark:
+                    marks[column] = mark
+            if marks:
+                row["status"] = marks
         rows.append(row)
     return rows, codes, total

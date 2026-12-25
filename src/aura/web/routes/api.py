@@ -11,8 +11,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from aura.fetch import csv_dialect, json_records
-from aura.formats import resource_format
+from aura.fetch import csv_dialect, fetch_zipped_csv, json_records
+from aura.formats import is_zipped_csv, resource_format
 from aura.net import DEFAULT_LIMIT, public_client, read_capped
 from aura.web.app import get_db
 
@@ -387,6 +387,18 @@ def _csv_preview(text: str, max_rows: int) -> dict[str, Any]:
     }
 
 
+async def _zipped_csv_preview(url: str, max_rows: int) -> dict[str, Any]:
+    """Zipatun CSV:n alku samassa muodossa kuin ``_csv_preview``."""
+    table = await fetch_zipped_csv(url, None, None, max_rows)
+    if table.error:
+        return {"type": "error", "message": table.error, "url": url}
+    return {
+        "type": "csv",
+        "headers": table.columns,
+        "rows": [["" if v is None else str(v) for v in r.values()] for r in table.rows],
+    }
+
+
 @router.get("/availability/{dataset_id:path}")
 async def dataset_availability(request: Request, dataset_id: str) -> dict[str, Any]:
     """Aineiston resurssien saatavuus juuri nyt (aineistosivun merkinnät).
@@ -479,6 +491,8 @@ async def preview_resource(
     # CSV-esikatselu
     if fmt == "CSV":
         try:
+            if is_zipped_csv(url):
+                return await _zipped_csv_preview(url, max_rows)
             async with public_client(timeout=15.0, max_content_length=DEFAULT_LIMIT) as client:
                 async with client.stream("GET", url, follow_redirects=True) as resp:
                     resp.raise_for_status()

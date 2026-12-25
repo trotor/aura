@@ -57,6 +57,8 @@ def infer_format(url: str) -> str:
     last = path.rsplit("/", 1)[-1]
     if last.upper() in _SERVICES:
         return last.upper()
+    if is_zipped_csv(url):
+        return "CSV"
     for ext, fmt in _EXTENSIONS:
         if last.endswith(ext):
             return fmt
@@ -90,6 +92,15 @@ def normalize_format(fmt: str) -> str:
     if len(parts) > 1 and parts <= _JSON_FAMILY and "JSON" in parts:
         return "JSON"
     return upper
+
+
+def is_zipped_csv(url: str) -> bool:
+    """Onko osoite yksiselitteisesti zipattu CSV (``.csv.zip``).
+
+    Pelkkä ``.zip`` ei riitä: katalogin tuhannesta ZIP-resurssista lähes kaikki
+    ovat paikkatietopaketteja.
+    """
+    return urllib.parse.urlsplit(url.strip()).path.lower().endswith(".csv.zip")
 
 
 def resource_format(resource: Mapping[str, Any]) -> str:

@@ -20,7 +20,7 @@ from typing import Any
 import httpx
 
 from aura.constants import PREVIEWABLE_FORMATS, user_agent
-from aura.formats import resource_format
+from aura.formats import is_zipped_csv, resource_format
 from aura.net import DEFAULT_LIMIT, public_client
 from aura.wfs import fetch_features
 
@@ -108,10 +108,36 @@ async def _asiakas(
         yield oma
 
 
+async def zipped_csv_md(
+    url: str,
+    filters: dict[str, list[str]] | None,
+    columns: list[str] | None,
+    max_rows: int,
+    client: httpx.AsyncClient | None = None,
+) -> str:
+    """Zipattu CSV markdown-taulukkona, oletuksena kaikki sarakkeet."""
+    from aura import vaalitulos
+    from aura.fetch import fetch_zipped_csv
+
+    layout = vaalitulos.layout_for(url)
+    if columns is None and layout:
+        columns = [c.name for c in layout.columns]
+    table = await fetch_zipped_csv(url, filters, columns, max_rows, client=client)
+    if table.error:
+        return table.error
+    if not table.rows:
+        return "Ei suodattimia vastaavia rivejä." if filters else "CSV-tiedosto on tyhjä."
+    rows = [["" if v is None else str(v) for v in r.values()] for r in table.rows]
+    total = f" (osumia {table.total})" if table.total is not None else ""
+    return _format_md_table(table.columns, rows) + f"\n\n*Näytetään {len(rows)} riviä{total}.*"
+
+
 async def _preview_csv(
     url: str, max_rows: int, client: httpx.AsyncClient | None = None
 ) -> str:
     """Esikatsele CSV-resurssi."""
+    if is_zipped_csv(url):
+        return await zipped_csv_md(url, None, None, max_rows, client)
     async with _asiakas(client) as client_:
         async with client_.stream("GET", url, follow_redirects=True) as resp:
             resp.raise_for_status()

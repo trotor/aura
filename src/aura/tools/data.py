@@ -15,6 +15,7 @@ import aura.server as _server
 from aura import afir
 from aura.constants import user_agent
 from aura.database import get_dataset, get_latest_enrichments, get_source
+from aura.formats import is_zipped_csv
 from aura.net import DEFAULT_LIMIT, public_client
 from aura.preview import (
     _format_md_table,
@@ -24,6 +25,7 @@ from aura.preview import (
     _preview_odata,
     _preview_pxweb,
     _preview_wfs,
+    zipped_csv_md,
 )
 from aura.server import mcp
 from aura.tools.query import (
@@ -471,6 +473,8 @@ async def _query_csv(
     max_rows: int,
 ) -> str:
     """Lataa CSV ja suodata client-side."""
+    if is_zipped_csv(url):
+        return await zipped_csv_md(url, filters, columns, max_rows)
     async with public_client(
         max_content_length=DEFAULT_LIMIT,
         timeout=_HTTP_TIMEOUT,

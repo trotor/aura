@@ -21,10 +21,10 @@ from fastmcp.tools import ToolResult
 from pydantic import Field
 
 import aura.server as _server
-from aura import fetch, kiinteisto
+from aura import fetch, kiinteisto, vaalitulos
 from aura.areas import resolve_area
 from aura.database import get_dataset, get_source
-from aura.formats import resource_format
+from aura.formats import is_zipped_csv, resource_format
 from aura.preview import _pick_resource
 from aura.responses import (
     Envelope,
@@ -59,6 +59,7 @@ class Dimension(Model):
     time: bool = False
     area: bool = False
     optional: bool = False
+    span: str | None = Field(default=None, description="Aikadimensio: ensimmäinen–viimeinen arvo")
     examples: list[dict[str, str]] = Field(default_factory=list)
 
 
@@ -69,6 +70,7 @@ class QuerySourceResult(Envelope):
     columns: list[str] = Field(default_factory=list)
     rows: list[dict[str, Any]] = Field(default_factory=list)
     row_count: int = 0
+    offset: int = 0
     total: int | None = Field(default=None, description="Osumien kokonaismäärä jos lähde kertoi")
     truncated: bool = False
     dimensions: list[Dimension] | None = Field(
@@ -115,6 +117,70 @@ def _example_call(dataset_id: str, table: fetch.Table) -> NextAction | None:
     )
 
 
+#: Protokollat joissa ``offset`` toimii. WFS ja FMI palauttaisivat samat rivit
+#: uudelleen, ja agentti jäisi silmukkaan.
+_PAGED = frozenset({"pxweb", "odata", "csv", "json"})
+
+
+def _page(table: fetch.Table, max_rows: int, offset: int) -> fetch.Table:
+    """Sivu kokonaan luetuista riveistä. Yksi ylimääräinen rivi kertoo jatkosta."""
+    more = len(table.rows) > offset + max_rows
+    table.rows = table.rows[offset : offset + max_rows]
+    table.truncated = table.truncated or more
+    table.more_rows = more
+    return table
+
+
+def _follow_ups(
+    call: dict[str, Any], table: fetch.Table, offset: int, elections: bool
+) -> list[NextAction]:
+    """Mitä onnistuneen kyselyn jälkeen: seuraava sivu, muut vuodet, yksi alue."""
+    out: list[NextAction] = []
+    end = offset + len(table.rows)
+    if table.truncated and table.protocol in _PAGED and table.more_rows is not False:
+        of = f"; yhteensä {table.total}" if table.total is not None else ""
+        out.append(
+            NextAction(
+                tool="query_source",
+                args={**call, "offset": end},
+                why=f"Seuraavat rivit riviltä {end + 1}{of}.",
+            )
+        )
+    filters: dict[str, list[str]] = call.get("filters") or {}
+    used = {key.lower() for key in filters}
+    for dim in table.dimensions or []:
+        if {str(dim["code"]).lower(), str(dim["text"]).lower()} & used:
+            continue
+        if dim["time"] and _YEARS.match(dim["span"] or ""):
+            if dim["values"] > fetch.DEFAULT_TIME_VALUES:
+                out.append(
+                    NextAction(
+                        tool="query_source",
+                        args={**call, "filters": {**filters, dim["code"]: [dim["span"]]}},
+                        why=f"Kaikki vuodet {dim['span']}; nyt näkyvät uusimmat "
+                        f"{fetch.DEFAULT_TIME_VALUES}.",
+                    )
+                )
+        elif dim["area"] and not call.get("area") and len(dim["examples"]) > 1:
+            out.append(
+                NextAction(
+                    tool="query_source",
+                    args={**call, "area": dim["examples"][1]["text"]},
+                    why="Yksi alue: vaihda tilalle kunnan, maakunnan tai muun alueen nimi.",
+                )
+            )
+    if elections and not call.get("area"):
+        out.append(
+            NextAction(
+                tool="query_source",
+                args={**call, "area": "koko maa"},
+                why="Yhden alueen tulos: vaihda tilalle kunta tai vaalipiiri.",
+            )
+        )
+    return out
+
+
+_YEARS = re.compile(r"^\d{4}-\d{4}$")
 _LAYER_PARAMS = ("layers", "layer", "typename", "typenames")
 
 
@@ -214,6 +280,7 @@ async def query_source(
     format_hint: str = "",
     max_rows: int = fetch.DEFAULT_ROWS,
     layer: str = "",
+    offset: int = 0,
     ctx: Context | None = None,
 ) -> ToolResult:
     """Hae aineiston sisältö riveinä: PxWeb, WFS, FMI, OData, CSV, JSON.
@@ -233,13 +300,28 @@ async def query_source(
             (kunta, karttalehti tai "minx,miny,maxx,maxy"), postinumeroon
             ("00100"), jos kerroksessa on postinumerokenttä, tai
             kiinteistön palstoihin (kiinteistötunnus, esim. "174-401-3-6").
+            Vaalituloksissa valitsee alueen oman tulosrivin.
         columns: Palautettavat sarakkeet (CSV, OData).
         resource_index: Resurssin indeksi; oletus valitaan automaattisesti.
         format_hint: Suosi tätä formaattia, esim. "WFS" tai "CSV".
         max_rows: Rivien enimmäismäärä (oletus 50, katto 500).
         layer: WFS-kerros (typeName), jos palvelussa on useita.
+        offset: Ohita ensimmäiset N riviä (PxWeb, CSV, JSON, OData).
     """
     max_rows = max(1, min(max_rows, fetch.MAX_ROWS))
+    offset = max(0, offset)
+    # Kutsu sellaisena kuin se tuli: jatkokutsut muuttavat siitä yhden asian.
+    call: dict[str, Any] = {
+        "dataset_id": dataset_id,
+        "filters": filters,
+        "area": area,
+        "columns": columns,
+        "resource_index": resource_index,
+        "format_hint": format_hint,
+        "max_rows": max_rows if max_rows != fetch.DEFAULT_ROWS else None,
+        "layer": layer,
+    }
+    call = {k: v for k, v in call.items() if v not in (None, "", [], {})}
     conn = _server._get_conn(ctx)
     dataset = get_dataset(conn, dataset_id)
     if dataset is None:
@@ -282,6 +364,17 @@ async def query_source(
             else f"Aineiston formaatit: {', '.join(formats)}.",
             dataset_id=ds_id,
             resource=res_ref,
+        )
+
+    if offset and protocol not in _PAGED:
+        return fail(
+            QuerySourceResult,
+            "offset_not_supported",
+            f"offset ei toimi {protocol.upper()}-resurssilla.",
+            hint="Rajaa area- tai filters-parametrilla tai nosta max_rows (katto 500).",
+            dataset_id=ds_id,
+            resource=res_ref,
+            protocol=protocol,
         )
 
     bbox = None
@@ -375,6 +468,20 @@ async def query_source(
         area_note = f"{match.area.level} {match.area.name_fi} ({match.area.code})"
         if match.note:
             notes_pre.append(match.note)
+    elif area and protocol == "csv" and vaalitulos.layout_for(url):
+        found = vaalitulos.area_filters(conn, url, area)
+        if found is None:
+            return fail(
+                QuerySourceResult,
+                "unknown_area",
+                f"Aluetta '{area}' ei ole vaalitulosten aluetasoissa.",
+                hint="Anna kunta, 'koko maa' tai vaalipiiri; alue- ja kuntavaaleissa 2025 "
+                "vaalipiirin sijasta hyvinvointialue.",
+                dataset_id=ds_id,
+                resource=res_ref,
+            )
+        filters = {**found[0], **(filters or {})}
+        area_note = found[1]
     elif area and protocol not in ("pxweb",):
         return fail(
             QuerySourceResult,
@@ -387,7 +494,9 @@ async def query_source(
 
     try:
         if protocol == "pxweb":
-            table = await fetch.fetch_pxweb(url, filters, max_rows, conn, area=area)
+            table = await fetch.fetch_pxweb(
+                url, filters, max_rows, conn, area=area, offset=offset
+            )
         elif protocol == "fmi_stored_query":
             table = await fetch.fetch_fmi(url, filters, max_rows, bbox)
         elif protocol == "wfs" and lookup is not None:
@@ -410,11 +519,19 @@ async def query_source(
                 layer_hints=_layer_hints(dataset),
             )
         elif protocol == "odata":
-            table = await fetch.fetch_odata(url, filters, columns, max_rows)
+            table = await fetch.fetch_odata(url, filters, columns, max_rows, offset)
+        elif protocol == "csv" and is_zipped_csv(url):
+            table = await fetch.fetch_csv(url, filters, columns, max_rows, offset)
         elif protocol == "csv":
-            table = await fetch.fetch_csv(url, filters, columns, max_rows)
+            table = _page(
+                await fetch.fetch_csv(url, filters, columns, offset + max_rows + 1),
+                max_rows,
+                offset,
+            )
         else:
-            table = await fetch.fetch_json(url, filters, max_rows, conn)
+            table = _page(
+                await fetch.fetch_json(url, filters, offset + max_rows + 1, conn), max_rows, offset
+            )
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         # 401/403 eivät kerro että aineisto puuttuu: lähde voi torjua juuri
@@ -460,6 +577,9 @@ async def query_source(
             protocol=protocol,
         )
 
+    if table.total is not None:
+        table.truncated = table.total > offset + len(table.rows)
+
     provenance = Provenance(
         source=dataset.get("organization_title", "") or dataset.get("source", ""),
         source_url=table.request_url or url,
@@ -503,6 +623,8 @@ async def query_source(
         example = _example_call(ds_id, table)
         if example:
             next_actions.append(example)
+    if table.rows:
+        next_actions.extend(_follow_ups(call, table, offset, bool(vaalitulos.layout_for(url))))
 
     payload = QuerySourceResult(
         dataset_id=ds_id,
@@ -511,6 +633,7 @@ async def query_source(
         columns=table.columns,
         rows=table.rows,
         row_count=len(table.rows),
+        offset=offset,
         total=table.total,
         truncated=table.truncated,
         dimensions=dims,
