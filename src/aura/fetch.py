@@ -50,6 +50,8 @@ MAX_DOWNLOAD_BYTES = 2_097_152  # 2 MB
 MAX_ROWS = 500
 #: Leveässä muodossa (vuodet sarakkeina) palautettavien solujen katto.
 MAX_CELLS = 5000
+#: Enemmän sarakkeita ei ole oikeassa taulukossa.
+MAX_COLUMNS = 1000
 DEFAULT_ROWS = 50
 
 #: Kuinka monta arvoa suodattamattomasta aikadimensiosta otetaan.
@@ -256,7 +258,7 @@ async def fetch_zipped_csv(
 
     def prepare() -> bool:
         """Sarakkeet tunnetaan: tulkitse suodattimet ja näytettävät sarakkeet."""
-        nonlocal tests, shown
+        nonlocal tests, shown, max_rows
         index = {c.name.lower(): i for i, c in enumerate(fields)}
         unknown = [f for f in [*(filters or {}), *(columns or [])] if f.lower() not in index]
         if unknown:
@@ -270,6 +272,7 @@ async def fetch_zipped_csv(
             [*layout.core, *(filters or {})] if layout else [c.name for c in fields]
         )
         shown = sorted({index[c.lower()] for c in chosen})
+        max_rows = max(1, min(max_rows, MAX_CELLS // max(1, len(shown))))
         tests = [
             (index[f.lower()], fields[index[f.lower()]].accepts(values))
             for f, values in (filters or {}).items()
@@ -280,7 +283,7 @@ async def fetch_zipped_csv(
 
     def split(text: str) -> list[str]:
         if layout or quotechar not in text:
-            return text.split(delimiter)
+            return text.split(delimiter, MAX_COLUMNS)
         return next(csv.reader([text], delimiter=delimiter, quotechar=quotechar), [])
 
     try:
@@ -296,22 +299,24 @@ async def fetch_zipped_csv(
                     if tests is None:
                         text = text.lstrip("\ufeff")
                         delimiter, quotechar = csv_dialect(text)
-                        fields = [vaalitulos.Column(h.strip()) for h in split(text)]
+                        headers = split(text)
+                        if len(headers) > MAX_COLUMNS:
+                            raise BadArchiveError(f"yli {MAX_COLUMNS} saraketta")
+                        fields = [vaalitulos.Column(h.strip()) for h in headers]
                         if not prepare():
                             return table
                         continue
                     cells = split(text)
-                    if len(cells) < len(fields):
-                        cells += [""] * (len(fields) - len(cells))
-                    if not all(accepts(cells[i]) for i, accepts in tests):
+                    n = len(cells)  # lyhyen rivin puuttuvat solut ovat tyhjiä
+                    if not all(accepts(cells[i] if i < n else "") for i, accepts in tests):
                         continue
                     matched += 1
                     if offset < matched <= offset + max_rows:
                         rows.append(
                             {
-                                fields[i].name: fields[i].value(cells[i])
+                                fields[i].name: fields[i].value(cells[i] if i < n else "")
                                 if layout
-                                else _num(cells[i])
+                                else _num(cells[i] if i < n else "")
                                 for i in shown
                             }
                         )
@@ -322,7 +327,7 @@ async def fetch_zipped_csv(
                 break
         finally:
             await batches.aclose()  # type: ignore[attr-defined]
-    except BadArchiveError as exc:
+    except (BadArchiveError, csv.Error) as exc:
         table.error_code = "bad_archive"
         table.error = f"Zipattua CSV:tä ei voitu lukea: {exc}."
         return table

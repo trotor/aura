@@ -8,8 +8,10 @@ kirjoitetaan virtaan jota ei voi kelata.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import sqlite3
+import struct
 import zipfile
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -206,6 +208,77 @@ async def test_aikaraja_katkaisee_ja_kertoo(monkeypatch: pytest.MonkeyPatch) -> 
     with serve(make_zip(EHD_CSV)):
         t = await fetch.fetch_csv(EHD, {"Alueen tyyppi": ["K"]}, None, 50)
     assert t.total is None and t.truncated
+
+
+@pytest.mark.parametrize("alku", [b"", make_zip(EHD_CSV)[:20]])
+async def test_aikaraja_koskee_myos_otsakkeen_odotusta(
+    alku: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Palvelin joka ei lähetä otsaketta loppuun ei saa varata yhteyttä."""
+
+    async def jumissa(url: str, client: Any = None) -> AsyncIterator[bytes]:
+        yield alku
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(csvzip, "MAX_SECONDS", 0.05)
+    with patch.object(csvzip, "_chunks", jumissa), pytest.raises(httpx.ReadTimeout):
+        await asyncio.wait_for(fetch.fetch_csv(EHD, None, None, 5), 3)
+
+
+async def test_aikaraja_katkaisee_jumittuneen_latauksen(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = make_zip(EHD_CSV)
+
+    async def jumissa(url: str, client: Any = None) -> AsyncIterator[bytes]:
+        yield raw[:-150]
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(csvzip, "MAX_SECONDS", 0.05)
+    with patch.object(csvzip, "_chunks", jumissa):
+        t = await asyncio.wait_for(fetch.fetch_csv(EHD, {"Alueen tyyppi": ["K"]}, None, 5), 3)
+    assert t.total is None and t.truncated
+
+
+async def test_rivi_ilman_rivinvaihtoa_ei_kerry_muistiin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Purkupommi yhdellä rivillä: rivien katto pysäyttää sen ennen kokorajaa."""
+    luettu = 0
+
+    async def paloina(url: str, client: Any = None) -> AsyncIterator[bytes]:
+        nonlocal luettu
+        raw = make_zip(b"a" * 20_000_000)
+        for i in range(0, len(raw), 500):
+            luettu += 1
+            yield raw[i : i + 500]
+
+    with patch.object(csvzip, "_chunks", paloina):
+        t = await fetch.fetch_csv("https://x.fi/a.csv.zip", None, None, 5)
+    assert t.error_code == "bad_archive"
+    assert "rivi" in (t.error or "")
+    assert luettu < 10
+
+
+async def test_otsakkeen_nimen_pituus_on_rajattu() -> None:
+    head = struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 8, 8, 0, 0, 0, 0, 0, 60_000, 60_000)
+    with serve(head):
+        t = await fetch.fetch_csv(EHD, None, None, 5)
+    assert t.error_code == "bad_archive"
+    assert "otsake" in (t.error or "")
+
+
+async def test_sarakkeiden_maara_on_rajattu() -> None:
+    with serve(make_zip(b";".join([b"a"] * 5000) + b"\n1\n"), chunk=4096):
+        t = await fetch.fetch_csv("https://x.fi/a.csv.zip", None, None, 5)
+    assert t.error_code == "bad_archive"
+    assert "saraketta" in (t.error or "")
+
+
+async def test_solujen_maara_on_rajattu_ja_sivutus_jatkuu() -> None:
+    otsikko = b";".join(b"s%d" % i for i in range(500))
+    rivit = b"".join(b"%d\n" % i for i in range(40))
+    with serve(make_zip(otsikko + b"\n" + rivit), chunk=4096):
+        t = await fetch.fetch_csv("https://x.fi/a.csv.zip", None, None, 40)
+    assert len(t.rows) == fetch.MAX_CELLS // 500
+    assert t.truncated
+    assert t.rows[1]["s0"] == 1 and t.rows[1]["s499"] in ("", None)
 
 
 async def test_katkennut_lataus_ei_vaita_olevansa_kokonainen() -> None:

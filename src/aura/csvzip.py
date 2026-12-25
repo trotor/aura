@@ -5,9 +5,10 @@ purettuna, joten sitä ei voi ladata eikä purkaa muistiin. ZIPin
 keskushakemisto on tiedoston lopussa, mutta sitä ei tarvita: yhden CSV:n
 paketissa tiedosto alkaa heti ja deflate-virta kertoo itse loppunsa.
 
-Kaksi rajaa suojaa palvelinta (purkupommi, aura#174): purettujen tavujen
-määrä ja kokonaisaika. Kun raja tulee vastaan, ``Reader.complete`` jää
-epätodeksi ja kutsuja kertoo, ettei tiedostoa luettu loppuun.
+Rajat suojaavat palvelinta (purkupommi, aura#174). Purettujen tavujen määrä ja
+kokonaisaika katkaisevat luvun: ``Reader.complete`` jää epätodeksi ja kutsuja
+kertoo, ettei tiedostoa luettu loppuun. Ylipitkä rivi tai otsake on viallinen
+paketti.
 """
 
 from __future__ import annotations
@@ -25,6 +26,11 @@ import httpx
 MAX_UNZIPPED_BYTES = 1_500_000_000
 #: Kokonaisaika latauksesta viimeiseen riviin.
 MAX_SECONDS = 40.0
+#: Pisin rivi. Virheellinen tai vihamielinen tiedosto ilman rivinvaihtoja
+#: kertyisi muuten kokonaan muistiin.
+MAX_LINE_BYTES = 1 << 20
+#: Paikallisen otsakkeen tiedostonimi ja lisäkentät yhteensä.
+MAX_HEADER_BYTES = 4096
 #: Purku tehdään enintään tämän kokoisissa paloissa.
 _CHUNK = 1 << 20
 
@@ -62,6 +68,8 @@ def _data_offset(head: bytes) -> int | None:
     )
     if signature != _SIGNATURE:
         raise BadArchiveError("vastaus ei ole ZIP-tiedosto")
+    if name_len + extra_len > MAX_HEADER_BYTES:
+        raise BadArchiveError("ZIP-otsake on liian pitkä")
     start: int = _LOCAL_HEADER.size + name_len + extra_len
     if len(head) < start:
         return None
@@ -71,6 +79,20 @@ def _data_offset(head: bytes) -> int | None:
     if flags & _ENCRYPTED or method != _DEFLATED:
         raise BadArchiveError(f"tiedoston '{name}' pakkausta ei tueta")
     return start
+
+
+async def _until(stream: AsyncIterator[bytes], deadline: float) -> AsyncIterator[bytes]:
+    """Virta aikarajaan asti: jumittunut lataus nostaa ``TimeoutError``in.
+
+    Raja koskee vain odotusta, ei kutsujan omaa työtä palojen välissä.
+    """
+    while True:
+        try:
+            async with asyncio.timeout(max(0.0, deadline - time.monotonic())):
+                data = await anext(stream)
+        except StopAsyncIteration:
+            return
+        yield data
 
 
 class Reader:
@@ -94,7 +116,7 @@ class Reader:
         started = False
         stream = _chunks(self.url, self.client)
         try:
-            async for data in stream:
+            async for data in _until(stream, deadline):
                 if not started:
                     head += data
                     start = _data_offset(head)
@@ -110,6 +132,8 @@ class Reader:
                     size += len(out)
                     lines = (rest + out).split(b"\n")
                     rest = lines.pop()
+                    if len(rest) > MAX_LINE_BYTES:
+                        raise BadArchiveError("rivi on liian pitkä CSV:ksi")
                     if lines:
                         yield lines
                     if size > MAX_UNZIPPED_BYTES or time.monotonic() > deadline:
@@ -122,6 +146,10 @@ class Reader:
                     if rest:
                         yield [rest]
                     return
+        except TimeoutError as exc:
+            if not started:
+                raise httpx.ReadTimeout("ZIP-otsake ei tullut ajoissa") from exc
+            return
         finally:
             await stream.aclose()  # type: ignore[attr-defined]
         if not started:
