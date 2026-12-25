@@ -15,6 +15,19 @@ datasettiin. Lisäksi korjattiin 7 544 kuollutta resurssilinkkiä — noin
 neljännes koko katalogista.
 
 ### Added
+- **Vaalitulokset riveinä**: `query_source` lukee oikeusministeriön zipatut
+  tulostiedostot (isoin 42 Mt pakattuna) virtana ja suodattaa lennossa.
+  Tiedostoissa ei ole otsikoita, joten sarakkeet nimetään ministeriön
+  tiedostokuvauksen mukaan, ja `area` valitsee kunnan, vaalipiirin,
+  hyvinvointialueen tai koko maan tulosrivin. Vaalipiirien numerointi ennen
+  vuotta 2015 on huomioitu
+- **Presidentinvaalit 2012–2024 ja eduskuntavaalit 2015** tulospalvelusta
+  (viisi uutta aineistoa)
+- **Alue kyselytekstistä** (`aura.area_search`): "väestö Tampere" ja
+  "kuntavaalit Oulussa" tulkitaan alueeksi, kun `region` puuttuu. Tulkinta
+  kerrotaan vastauksessa, eikä se poista osumia
+- **`offset` ja jatkokutsut** (`query_source`): onnistunut kysely ehdottaa
+  seuraavaa sivua, kaikkia vuosia ja yhtä aluetta valmiina kutsuina
 - **Uudet lähteet (12/2026)**: Fairdata Etsin (avoimet tutkimusaineistot
   Metax v3 -rajapinnasta), THL:n tilastokuutiot, Eläketurvakeskuksen ja
   ÅSUBin tilastotietokannat sekä latausverkko, Fintrafficin katalogi,
@@ -151,6 +164,11 @@ neljännes koko katalogista.
   rankkaussignaaleille (8) ja harvestointiputkelle (9)
 
 ### Changed
+- **PxWebin leveä muoto**: kun solut eivät mahdu `max_rows`-rajaan, vuodet
+  tulevat sarakkeiksi. Ennen viimeiset alueet jäivät pois. Mahtuva vastaus on
+  ennallaan
+- **Haku järjestää kysytyn vuoden ensin**: aineisto, jonka otsikko nimeää vain
+  jonkin muun vuoden, tulee muiden jälkeen
 - **`fastapi`, `jinja2` ja `uvicorn` ydinriippuvuuksiksi**: `aura serve --http`
   tarjoilee nyt myös web-UI:n, joten ne eivät ole enää valinnaisia.
   `pip install -e .` riittää — aiemmin ne olivat `[web]`-extrassa ja
@@ -170,6 +188,11 @@ neljännes koko katalogista.
   alussa tulostettu häviää vieritykseen
 
 ### Fixed
+- **Avoin haku oli hidas**: SQLite ajoi täystekstihaun uudelleen jokaiselle
+  aineistolle, ja yksi haku kesti sekunteja. Nyt noin 0,1 s, samat tulokset
+- **Vaalisanojen perusmuodot**: "eduskuntavaaleissa" tulkittiin sanan "vaalea"
+  muodoksi, joten haku ei yhdistänyt sitä sanaan "eduskuntavaalit"
+- **`total` puuttui PxWeb- ja OData-vastauksista**
 - **PxWeb-taulut löytyvät tilaston nimellä**: kansion nimi
   ("Yritystukitilasto") tallentuu avainsanaksi ja kuvaukseen, aiemmin vain
   koodi (`yrtt`). Lisäksi "yritystuet" tulkittiin sanaksi "yritys", joten

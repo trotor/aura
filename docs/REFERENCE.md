@@ -141,6 +141,10 @@ Viisi aikomustason työkalua. Jokainen palauttaa strukturoidun vastauksen (`stru
 
 Alueen voi antaa nimellä tai koodilla: `Tampere`, `837`, `KU837`, `Pirkanmaa`, `33100`. Lakkautettu kunta tulkitaan seuraajakseen, ja vastaus kertoo sen (esim. `Nastola` → Lahti, liitetty 2016). PxWeb-suodattimissa aikadimensio ymmärtää arvot `uusin` ja `2020-2024`.
 
+Alueen voi kirjoittaa myös `find_data`n kyselyyn (`väestö Tampere`, `kuntavaalit Oulussa`). Aura kertoo tulkinnan `region`- ja `notes`-kentissä. Kunnat, joiden nimi on tavallinen sana (Kolari, Salo, Virrat), tunnistetaan vain isolla alkukirjaimella muualla kuin kyselyn alussa. Oma `region`-parametri ohittaa tulkinnan.
+
+Jos PxWeb-vastauksen solut eivät mahdu `max_rows`-rajaan, vuodet palautetaan sarakkeina ja `total` laskee rivejä. `offset` hakee seuraavan sivun (PxWeb, CSV, JSON, OData), ja valmis kutsu on `next_actions`-kentässä.
+
 Profiili tarjoaa myös MCP-resurssit alueille (`aura://kunta/{koodi}`, `aura://maakunta/{koodi}`, `aura://alue/{taso}/{koodi}`) sekä promptit `kuntavertailu`, `loyda-ja-hae` ja `aluekatsaus`.
 
 ### Laatuprofiili (`/mcp/laatu`, `AURA_TOOL_PROFILE=laatu`)
@@ -251,6 +255,7 @@ Aura ei ole pelkkä hakemisto — tekoälyagentti voi **hakea dataa suoraan** ra
 | FMI:n tallennetut kyselyt | `query_source` (kyselyn parametrit suodattimina) | Ilmatieteen laitos |
 | OData v4 | `query_source` (filter) | Traficom |
 | CSV | `query_source` (rivit) | avoindata.fi, HRI |
+| Zipattu CSV (`.csv.zip`) | `query_source` (suodatus lennossa; vaalituloksissa myös `area`) | Oikeusministeriön tulospalvelu |
 | GTFS | GTFS-tiedostojen URL:t | Digitransit (32 operaattoria) |
 | GraphQL | Vaatii rekisteröitymisen | Digitransit Routing API |
 

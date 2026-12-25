@@ -126,7 +126,7 @@ Kolme profiilia (`AURA_TOOL_PROFILE`): **public** (oletus, datan käyttäjä, `/
 |---------|--------|
 | `find_data(query, region, ...)` | Aineistohaku kaikilla suodattimilla; `indicators`-kenttä jos laajennus tuntee tunnusluvun |
 | `inspect_dataset(dataset_id)` | Kuvaus, resurssit, kentät, laatu, saatavuus (elävä tarkistus), resepti ja arkistokopiot (laajennus) |
-| `query_source(dataset_id, filters, area, ...)` | Rivit lähteestä: PxWeb, WFS, FMI stored query, OData, CSV, JSON + provenance |
+| `query_source(dataset_id, filters, area, offset, ...)` | Rivit lähteestä: PxWeb, WFS, FMI stored query, OData, CSV (myös `.csv.zip`), JSON + provenance |
 | `area_snapshot(region)` | Alueen tunnistus, hierarkia, tunnukset, datatarjonta; `key_figures` (laajennus) |
 | `find_related(dataset_id)` | Samankaltaiset aineistot |
 
@@ -139,6 +139,10 @@ Resurssien saatavuus (`aura.availability`): `inspect_dataset` ja aineistosivun `
 Aluetunnisteet tulkitaan aina `aura.areas.resolve_area()`:lla (nimi fi/sv taivutettuna, kuntakoodi, `KU837`, `MK06`, postinumero, lakkautettu kunta → seuraaja).
 
 **Laatuprofiili** (tagi `quality`, oma palvelin `build_quality_server()`): `quality_summary`, `metadata_gaps`, `availability_report` + `find_data`, `inspect_dataset`, `log_finding`, `list_findings`. Ei kirjoittavia työkaluja eikä `health_check`ia — `availability_report` lukee tallennetut tarkistukset (`tests/test_laatu.py`), `inspect_dataset` tarkistaa yhden aineiston resurssit elävästi kirjoittamatta mitään. Read-only-tilassa myös `log_finding`/`list_findings` poistetaan (`SESSION_MEMORY_TOOL_NAMES`): tilattomassa HTTP:ssä istuntotunniste on asiakkaan oma otsake.
+
+Alue kyselytekstissä (`aura.area_search`): `find_data` tulkitsee "väestö Tampere", kun `region` puuttuu. Täyden kyselyn osumat säilyvät; uusi tavallista sanaa muistuttava kunnannimi lisätään `_COMMON_WORDS`iin.
+
+Vaalitulostiedostot (`aura.vaalitulos`, `aura.csvzip`): sarakkeet ja koodit tulevat ministeriön kuvauksesta. Uuden vaalin lisäys: tarkista aluetaso (`_district_level`) tiedostosta, koodit ovat vaihtuneet 2015 ja 2025.
 
 Ulkoiset pyynnöt käyttäjän antamiin tai katalogin osoitteisiin tehdään `aura.net.public_client`illa (vain julkiset osoitteet, myös uudelleenohjauksissa) ja `read_capped`illa (kokoraja).
 
