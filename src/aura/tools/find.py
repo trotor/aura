@@ -19,6 +19,8 @@ from pydantic import Field
 
 import aura.server as _server
 from aura import extensions
+from aura.area_search import detect_area, search_with_area
+from aura.area_search import region_names as area_names
 from aura.areas import resolve_area
 from aura.constants import parse_json_list
 from aura.database import _has_lemma_column, search_datasets
@@ -100,7 +102,7 @@ def _hit(
     if len(desc) > _DESCRIPTION_CHARS:
         desc = desc[: _DESCRIPTION_CHARS - 1].rstrip() + "…"
     coverage = None
-    if region_names:
+    if region_names and d.get("matches_area", True):
         cov = " ".join(parse_json_list(d.get("geographical_coverage", "[]"))).lower()
         coverage = "own" if any(n.lower() in cov for n in region_names) else "nationwide"
     upper = {normalize_format(f) for f in formats}
@@ -193,7 +195,8 @@ async def find_data(
             Tyhjä + region = kaikki alueen aineistot.
         region: Kunta, maakunta, hyvinvointialue tai postinumero. Tuo mukaan
             myös koko maan aineistot joissa alue on dimensioarvo
-            (``coverage="nationwide"``).
+            (``coverage="nationwide"``). Tyhjänä alue tunnistetaan kyselystä
+            ("väestö Tampere"); tulkinta on ``region``- ja ``notes``-kentissä.
         source: Lähde, esim. "statfin", "sotkanet", "hri.fi".
         format: Formaatti, esim. "CSV", "WFS", "PXWEB".
         organization: Julkaisijan nimi tai sen osa.
@@ -218,28 +221,49 @@ async def find_data(
         region_names = _resolve_region(conn, region) or (
             [match.area.name_fi] if match else [region]
         )
+        if match and match.area.level == "maakunta":
+            # Maakunnan omat aineistot on merkitty maakunnan nimellä.
+            region_names = [*region_names, match.area.name_fi]
+
+    # Alue kyselytekstissä ("väestö Tampere"): tulkitaan vain, kun region puuttuu.
+    found = detect_area(conn, query) if query and not region else None
+    topic = query
+    if found:
+        topic = found.rest
+        area_ref = AreaRef(**found.match.to_dict())
+        region_names = area_names(conn, found.match)
+        notes.append(
+            f"Tulkittiin alueeksi {found.match.area.name_fi} ({found.match.area.level} "
+            f"{found.match.area.code}): ensin haun '{found.rest}' osumat tällä alueella, "
+            "sitten muut koko haun osumat. Oma region-parametri ohittaa tulkinnan."
+        )
+        if found.match.note:
+            notes.append(found.match.note)
 
     indicators: list[IndicatorHit] = []
     if query:
         for contribution in await extensions.call_all(
-            "find_data.indicators", conn=conn, query=query, region=area_ref
+            "find_data.indicators", conn=conn, query=topic, region=area_ref
         ):
             indicators.extend(IndicatorHit(**i) for i in contribution)
 
     if query:
         expanded = await _server._expand_query(query, ctx)
-        rows = search_datasets(
-            conn,
-            query,
-            limit=limit,
-            offset=offset,
-            source=source,
-            fmt=format,
-            organization=organization,
-            access_level=access_level,
-            expanded_query=expanded,
-            region_names=region_names,
-        )
+        filters: dict[str, Any] = {
+            "source": source,
+            "fmt": format,
+            "organization": organization,
+            "access_level": access_level,
+            "expanded_query": expanded,
+        }
+        if found:
+            rows = search_with_area(
+                conn, query, found, search_datasets, limit=limit, offset=offset, **filters
+            )
+        else:
+            rows = search_datasets(
+                conn, query, limit=limit, offset=offset, region_names=region_names, **filters
+            )
     elif region_names:
         sql, params = _build_region_query(region_names, None, limit + offset)
         rows = [dict(r) for r in conn.execute(sql, params).fetchall()][offset:]
@@ -269,7 +293,13 @@ async def find_data(
     next_actions: list[NextAction] = []
     if query and not hits and not indicators:
         suggestion = _did_you_mean(
-            conn, query, source, format, organization, access_level, region_names
+            conn,
+            query,
+            source,
+            format,
+            organization,
+            access_level,
+            None if found else region_names,
         )
         if suggestion:
             notes.append(f"Ei osumia haulle '{query}'. Tarkoititko '{suggestion}'?")
@@ -311,7 +341,7 @@ async def find_data(
                     why="Esikatsele sisältö; ilman suodattimia palauttaa dimensiot",
                 )
             )
-    if region_names and hits:
+    if region and hits:
         own = sum(1 for h in hits if h.coverage == "own")
         notes.append(
             f"Alue '{region}': {own} aineistoa koskee aluetta, {len(hits) - own} on koko "
@@ -334,6 +364,10 @@ async def find_data(
     )
     summary = [_count_line(len(hits), query or region, offset, may_have_more)]
     summary.extend(n for n in notes if n.startswith("Ei osumia haulle"))
+    if found:
+        # Tekstissä vain tulkinta: rivikatto on viisi, perustelu on notes-kentässä.
+        area = found.match.area
+        summary[0] += f" Tulkittiin alueeksi {area.name_fi} ({area.level})."
     if indicators:
         summary.insert(0, f"Tunnusluku: {indicators[0].name} ({indicators[0].id}).")
     for h in hits[:_SUMMARY_HITS]:
