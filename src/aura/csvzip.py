@@ -28,7 +28,7 @@ MAX_UNZIPPED_BYTES = 1_500_000_000
 MAX_SECONDS = 40.0
 #: Pisin rivi. Virheellinen tai vihamielinen tiedosto ilman rivinvaihtoja
 #: kertyisi muuten kokonaan muistiin.
-MAX_LINE_BYTES = 1 << 20
+MAX_LINE_BYTES = 1 << 18
 #: Paikallisen otsakkeen tiedostonimi ja lisäkentät yhteensä.
 MAX_HEADER_BYTES = 4096
 #: Purku tehdään enintään tämän kokoisissa paloissa.
@@ -132,7 +132,7 @@ class Reader:
                     size += len(out)
                     lines = (rest + out).split(b"\n")
                     rest = lines.pop()
-                    if len(rest) > MAX_LINE_BYTES:
+                    if max(len(rest), *map(len, lines), 0) > MAX_LINE_BYTES:
                         raise BadArchiveError("rivi on liian pitkä CSV:ksi")
                     if lines:
                         yield lines

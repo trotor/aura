@@ -52,6 +52,8 @@ MAX_ROWS = 500
 MAX_CELLS = 5000
 #: Enemmän sarakkeita ei ole oikeassa taulukossa.
 MAX_COLUMNS = 1000
+#: Yhden sivun rivien teksti yhteensä.
+MAX_PAGE_CHARS = 2_000_000
 DEFAULT_ROWS = 50
 
 #: Kuinka monta arvoa suodattamattomasta aikadimensiosta otetaan.
@@ -253,7 +255,7 @@ async def fetch_zipped_csv(
     tests: list[tuple[int, Any]] | None = None
     shown: list[int] = []
     rows: list[dict[str, Any]] = []
-    matched = 0
+    matched = kept = 0
     reader = Reader(url, client)
 
     def prepare() -> bool:
@@ -320,6 +322,9 @@ async def fetch_zipped_csv(
                                 for i in shown
                             }
                         )
+                        kept += len(text)
+                        if kept > MAX_PAGE_CHARS:
+                            max_rows = len(rows)  # sivu täynnä; offset jatkaa tästä
                     elif not tests and matched > offset:
                         break
                 else:

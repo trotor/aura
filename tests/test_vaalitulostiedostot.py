@@ -281,6 +281,27 @@ async def test_solujen_maara_on_rajattu_ja_sivutus_jatkuu() -> None:
     assert t.rows[1]["s0"] == 1 and t.rows[1]["s499"] in ("", None)
 
 
+async def test_sivun_koko_on_rajattu_ja_sivutus_jatkuu(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Harva mutta valtava solu ei ohita solujen katkoa."""
+    monkeypatch.setattr(fetch, "MAX_PAGE_CHARS", 25_000)
+    rivit = b"".join(b"%d;a;" % i + b"x" * 10_000 + b"\n" for i in range(20))
+    url = "https://x.fi/a.csv.zip"
+    with serve(make_zip(b"id;laji;teksti\n" + rivit), chunk=4096):
+        t = await fetch.fetch_csv(url, {"laji": ["a"]}, None, 20)
+        assert [r["id"] for r in t.rows] == [0, 1, 2]
+        assert t.truncated and t.total == 20
+        t = await fetch.fetch_csv(url, None, None, 20, offset=3)
+    assert [r["id"] for r in t.rows] == [3, 4, 5]
+    assert t.truncated
+
+
+async def test_kokonainen_ylipitka_rivi_on_virhe() -> None:
+    rivi = b"x" * (csvzip.MAX_LINE_BYTES + 1)
+    with serve(make_zip(b"id\n" + rivi + b"\n1\n"), chunk=4096):
+        t = await fetch.fetch_csv("https://x.fi/a.csv.zip", None, None, 5)
+    assert t.error_code == "bad_archive"
+
+
 async def test_katkennut_lataus_ei_vaita_olevansa_kokonainen() -> None:
     raw = make_zip(EHD_CSV)
     with serve(raw[: len(raw) // 2]):
