@@ -295,6 +295,16 @@ async def test_sivun_koko_on_rajattu_ja_sivutus_jatkuu(monkeypatch: pytest.Monke
     assert t.truncated
 
 
+async def test_sarakkeiden_nimet_lasketaan_sivun_kokoon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nimet toistuvat vastauksen joka rivillä: pitkä otsikko moninkertaistuisi."""
+    monkeypatch.setattr(fetch, "MAX_PAGE_CHARS", 25_000)
+    otsikko = b"id;" + b"n" * 10_000
+    with serve(make_zip(otsikko + b"\n" + b"1;2\n" * 20), chunk=4096):
+        t = await fetch.fetch_csv("https://x.fi/a.csv.zip", None, None, 20)
+    assert len(t.rows) == 3
+    assert t.truncated
+
+
 async def test_kokonainen_ylipitka_rivi_on_virhe() -> None:
     rivi = b"x" * (csvzip.MAX_LINE_BYTES + 1)
     with serve(make_zip(b"id\n" + rivi + b"\n1\n"), chunk=4096):

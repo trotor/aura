@@ -52,7 +52,7 @@ MAX_ROWS = 500
 MAX_CELLS = 5000
 #: Enemmän sarakkeita ei ole oikeassa taulukossa.
 MAX_COLUMNS = 1000
-#: Yhden sivun rivien teksti yhteensä.
+#: Yhden sivun rivien teksti yhteensä, sarakkeiden nimet joka rivillä mukaan lukien.
 MAX_PAGE_CHARS = 2_000_000
 DEFAULT_ROWS = 50
 
@@ -255,12 +255,12 @@ async def fetch_zipped_csv(
     tests: list[tuple[int, Any]] | None = None
     shown: list[int] = []
     rows: list[dict[str, Any]] = []
-    matched = kept = 0
+    matched = kept = name_chars = 0
     reader = Reader(url, client)
 
     def prepare() -> bool:
         """Sarakkeet tunnetaan: tulkitse suodattimet ja näytettävät sarakkeet."""
-        nonlocal tests, shown, max_rows
+        nonlocal tests, shown, max_rows, name_chars
         index = {c.name.lower(): i for i, c in enumerate(fields)}
         unknown = [f for f in [*(filters or {}), *(columns or [])] if f.lower() not in index]
         if unknown:
@@ -275,6 +275,7 @@ async def fetch_zipped_csv(
         )
         shown = sorted({index[c.lower()] for c in chosen})
         max_rows = max(1, min(max_rows, MAX_CELLS // max(1, len(shown))))
+        name_chars = sum(len(fields[i].name) for i in shown)
         tests = [
             (index[f.lower()], fields[index[f.lower()]].accepts(values))
             for f, values in (filters or {}).items()
@@ -322,7 +323,7 @@ async def fetch_zipped_csv(
                                 for i in shown
                             }
                         )
-                        kept += len(text)
+                        kept += name_chars + len(text)
                         if kept > MAX_PAGE_CHARS:
                             max_rows = len(rows)  # sivu täynnä; offset jatkaa tästä
                     elif not tests and matched > offset:
