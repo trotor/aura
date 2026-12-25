@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sqlite3
 import uuid
 from collections.abc import Mapping
@@ -650,6 +651,23 @@ def _ranking_expr() -> str:
     )
 
 
+_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+_YEAR_RANGE = re.compile(r"\b(?:19|20)\d{2}\s*[-–—]")
+
+
+def wrong_year(title: str | None, years: str) -> int:
+    """1, jos otsikko nimeää vain muita vuosia kuin kyselyn (``years``).
+
+    "Presidentinvaalien 2012 tulokset" ei vastaa kyselyyn "presidentinvaali
+    2024 tulos", vaikka osuu kahteen sanaan kolmesta. Aikasarjaa ("1990-2022")
+    ei alenneta: taulut päivittyvät, vaikka otsikko ei.
+    """
+    found = set(_YEAR.findall(title or ""))
+    if not found or _YEAR_RANGE.search(title or ""):
+        return 0
+    return int(not found & set(years.split()))
+
+
 def _has_lemma_column(conn: sqlite3.Connection) -> bool:
     """Onko migraatio 018 (lemmas-sarake) ajettu tähän kantaan?"""
     cols = conn.execute("PRAGMA table_info(datasets)").fetchall()
@@ -787,17 +805,29 @@ def search_datasets(
 
     filter_where = (" AND " + " AND ".join(filter_conditions)) if filter_conditions else ""
 
+    # Kyselyn vuosi: muiden vuosien aineistot alemmas joka vaiheessa. Tehdään
+    # SQL:ssä eikä tulosikkunassa, jotta sivutus pysyy johdonmukaisena. Vuodet
+    # ovat numeroita (_YEAR), joten ne voi kirjoittaa lauseeseen.
+    years = " ".join(sorted(set(_YEAR.findall(query))))
+    year_order = ""
+    if years:
+        conn.create_function("wrong_year", 2, wrong_year, deterministic=True)
+        year_order = f"wrong_year(COALESCE(NULLIF(d.title_fi, ''), d.title), '{years}'), "
+
     lemma_col = "lemmas" if _has_lemma_column(conn) else None
+    # MATERIALIZED: ilman sitä SQLite ajoi täystekstihaun uudelleen jokaiselle
+    # datasetille (19 500 kertaa), ja yksi haku kesti sekunteja.
     sql = f"""
+        WITH fts AS MATERIALIZED (
+            SELECT rowid, {_bm25_expr(conn)} AS rank
+            FROM datasets_fts
+            WHERE datasets_fts MATCH ?
+        )
         SELECT d.*, COALESCE(fts.rank, 0) as rank,
                COALESCE(q.score, {NEUTRAL_QUALITY}) AS quality_score,
                h.any_available AS resources_available
         FROM datasets d
-        LEFT JOIN (
-            SELECT rowid, {_bm25_expr(conn)} AS rank
-            FROM datasets_fts
-            WHERE datasets_fts MATCH ?
-        ) fts ON d.rowid = fts.rowid
+        LEFT JOIN fts ON d.rowid = fts.rowid
         LEFT JOIN quality_scores q
                ON q.dataset_id = d.id AND q.dimension = 'overall'
         LEFT JOIN (
@@ -812,7 +842,7 @@ def search_datasets(
             )
         )
         {filter_where}
-        ORDER BY {_ranking_expr()}
+        ORDER BY {year_order}{_ranking_expr()}
         LIMIT ? OFFSET ?
     """
 

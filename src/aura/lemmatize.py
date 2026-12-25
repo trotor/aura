@@ -101,6 +101,17 @@ LEMMA_OVERRIDES: dict[str, str] = {
 }
 
 
+#: Vaalisanojen taivutusmuodot. simplemma tekee niistä "vaalea"-sanan muotoja
+#: (eduskuntavaaleissa → eduskuntavaalea) tai jättää monikon ennalleen
+#: (eduskuntavaalit), joten saman vaalin kyselyt ja otsikot saivat eri
+#: perusmuodon (25.12.2026: "aluevaaleissa" 143, "eduskuntavaaleissa" 110
+#: kertaa katalogissa). "vaalean" ja "vaaleaa" jäävät väriksi.
+_ELECTION_FORM = re.compile(
+    r"(.*vaal)(?:i|it|in|ia|iin|issa|ista|illa|ilta|ille|ina|iksi|ien"
+    r"|eja|eissa|eista|eihin|eilla|eilta|eille|eina|eiksi|eittain)"
+)
+
+
 def lemma(token: str) -> str:
     """Palauta yhden tokenin perusmuoto.
 
@@ -113,6 +124,9 @@ def lemma(token: str) -> str:
     override = LEMMA_OVERRIDES.get(token)
     if override is not None:
         return override
+    election = _ELECTION_FORM.fullmatch(token)
+    if election:
+        return election.group(1) + "i"
 
     cached = _lemma_cache.get(token)
     if cached is not None:

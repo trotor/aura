@@ -313,3 +313,28 @@ class TestPoikkeukset:
             pytest.skip("simplemma puuttuu")
         assert lemma("puita") == "puu"
         assert lemma("metsien") == "metsä"
+
+
+@pytest.mark.parametrize(
+    ("form", "base"),
+    [
+        ("eduskuntavaalit", "eduskuntavaali"),
+        ("eduskuntavaaleissa", "eduskuntavaali"),
+        ("presidentinvaalissa", "presidentinvaali"),
+        ("presidentinvaaleista", "presidentinvaali"),
+        ("kuntavaaleihin", "kuntavaali"),
+        ("aluevaalien", "aluevaali"),
+        ("europarlamenttivaaleja", "europarlamenttivaali"),
+        ("vaaleissa", "vaali"),
+        ("vaalit", "vaali"),
+        # Väri ei ole vaali.
+        ("vaalean", "vaalea"),
+        ("vaaleanpunainen", "vaaleanpunainen"),
+    ],
+)
+def test_vaalit_eivat_ole_vaaleita(form: str, base: str) -> None:
+    """simplemma tulkitsi "eduskuntavaaleissa" sanan "vaalea" muodoksi, joten
+    haku "eduskuntavaalit" ei osunut taulujen otsikoihin perusmuodossa."""
+    from aura.lemmatize import lemma
+
+    assert lemma(form) == base
