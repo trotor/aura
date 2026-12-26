@@ -129,12 +129,37 @@ TEXTS: dict[str, dict[str, Any]] = {
         ],
         "connect_title": "Liitä tekoälyavustajaan",
         "connect_intro": (
-            "Aura puhuu Model Context Protocolia (MCP). Claude, ChatGPT, "
-            "Cursor ja muut MCP-asiakkaat saavat sen käyttöön yhdellä "
-            "asetuksella."
+            "Aura puhuu Model Context Protocolia (MCP), joten sen voi liittää "
+            "Claudeen ja muihin MCP-asiakkaisiin."
+        ),
+        "claude_title": "Claude: selain ja sovellukset",
+        "claude_button": "Lisää Claudeen",
+        "claude_steps": [
+            "Paina {button}. Claude avaa lisäysikkunan, jossa nimi ja osoite "
+            "ovat valmiina. Käsin sama löytyy {directory}: Add → Add custom "
+            "connector, ja osoitteeksi {url}.",
+            "Paina Continue, jos se näkyy. Valitse kirjautumistavaksi No "
+            "sign-in ja paina Add.",
+            "Avaa keskustelu, paina + ja laita Aura päälle kohdasta "
+            "Connectors. Kysy vaikka: Mikä on Kuopion työttömyysaste?",
+        ],
+        "claude_directory": "Clauden liittimistä",
+        "claude_plans": (
+            "Ilmaisella tilillä voi olla yksi itse lisätty liitin. Team- ja "
+            "Enterprise-tilillä omistaja lisää Auran kohdassa Organization "
+            "settings → Connectors, ja sen jälkeen jäsenet ottavat sen "
+            "käyttöön omista liittimistään."
+        ),
+        "claude_local": (
+            "Claude yhdistää liittimiin vain julkisen https-osoitteen kautta, "
+            "joten tätä instanssia ei voi lisätä sinne. Claude Code toimii."
         ),
         "connect_cli": "Claude Code",
-        "connect_json": "Claude Desktop, Cursor ja muut",
+        "connect_cli_note": (
+            "Lisää Auran nykyiseen projektiin. Kaikkiin projekteihin sen saa "
+            "lisäämällä komentoon --scope user."
+        ),
+        "connect_json": "Muut MCP-asiakkaat (JSON)",
         "connect_note": (
             "Ei vaadi tunnuksia. Palvelu on vain luku: hakutyökalut ovat "
             "käytössä, kantaa muokkaavat eivät."
@@ -153,7 +178,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             "ja hakuaika, joten vastauksen voi tarkistaa.",
             "Vastaus kertoo seuraavat järkevät kutsut (next_actions). "
             "Virheessä on koodi, vihje ja korjattu kutsu.",
-            "Julkinen työkalupinta on pieni: viisi työkalua ja alle 1 500 "
+            "Julkinen työkalupinta on pieni: enintään 8 työkalua ja alle 1 500 "
             "merkin ohje, joten Aura ei syö agentin kontekstia.",
             "Koneluettava kuvaus palvelusta: {llms}.",
         ],
@@ -358,11 +383,37 @@ TEXTS: dict[str, dict[str, Any]] = {
         ],
         "connect_title": "Connect your AI assistant",
         "connect_intro": (
-            "Aura speaks the Model Context Protocol (MCP). Claude, ChatGPT, "
-            "Cursor and other MCP clients can use it with one setting."
+            "Aura speaks the Model Context Protocol (MCP), so you can connect "
+            "it to Claude and other MCP clients."
+        ),
+        "claude_title": "Claude: web and apps",
+        "claude_button": "Add to Claude",
+        "claude_steps": [
+            "Click {button}. Claude opens a dialog with the name and address "
+            "filled in. To do it by hand, go to {directory}: Add → Add custom "
+            "connector, and enter {url}.",
+            "Click Continue if you see it. Choose No sign-in as the sign-in "
+            "method and click Add.",
+            "Open a chat, click + and turn Aura on under Connectors. Try "
+            "asking: What is the unemployment rate in Kuopio?",
+        ],
+        "claude_directory": "Claude’s connectors",
+        "claude_plans": (
+            "A free account can have one custom connector. On Team and "
+            "Enterprise plans an owner adds Aura under Organization settings "
+            "→ Connectors, and members then connect it from their own "
+            "connectors."
+        ),
+        "claude_local": (
+            "Claude only reaches connectors at a public https address, so "
+            "this instance can’t be added there. Claude Code works."
         ),
         "connect_cli": "Claude Code",
-        "connect_json": "Claude Desktop, Cursor and others",
+        "connect_cli_note": (
+            "Adds Aura to the current project. To get it in every project, "
+            "add --scope user to the command."
+        ),
+        "connect_json": "Other MCP clients (JSON)",
         "connect_note": (
             "No account needed. The service is read-only: search tools are "
             "available, tools that modify the database are not."
@@ -379,9 +430,9 @@ TEXTS: dict[str, dict[str, Any]] = {
             "and the retrieval time, so every answer can be checked.",
             "Responses suggest sensible next calls (next_actions). Errors "
             "carry a code, a hint and a corrected call.",
-            "The public tool surface is small: five tools and instructions "
-            "under 1,500 characters, so Aura does not eat the agent’s "
-            "context.",
+            "The public tool surface is small: at most eight tools and "
+            "instructions under 1,500 characters, so Aura does not eat the "
+            "agent’s context.",
             "Machine-readable service description: {llms}.",
         ],
         "who_title": "Who uses it",
@@ -583,11 +634,37 @@ TEXTS: dict[str, dict[str, Any]] = {
         ],
         "connect_title": "Koppla till din AI-assistent",
         "connect_intro": (
-            "Aura talar Model Context Protocol (MCP). Claude, ChatGPT, Cursor "
-            "och andra MCP-klienter kan använda den med en inställning."
+            "Aura talar Model Context Protocol (MCP), så du kan koppla den "
+            "till Claude och andra MCP-klienter."
+        ),
+        "claude_title": "Claude: webben och apparna",
+        "claude_button": "Lägg till i Claude",
+        "claude_steps": [
+            "Klicka på {button}. Claude öppnar en dialog där namn och adress "
+            "redan är ifyllda. För hand gör du det bland {directory}: Add → "
+            "Add custom connector, med adressen {url}.",
+            "Klicka på Continue om den visas. Välj No sign-in som "
+            "inloggningssätt och klicka på Add.",
+            "Öppna en chatt, klicka på + och slå på Aura under Connectors. "
+            "Fråga till exempel: Hur hög är arbetslösheten i Vasa?",
+        ],
+        "claude_directory": "Claudes anslutningar",
+        "claude_plans": (
+            "Ett gratiskonto kan ha en egen anslutning. I Team och Enterprise "
+            "lägger en ägare till Aura under Organization settings → "
+            "Connectors, och medlemmarna ansluter den sedan bland sina egna "
+            "anslutningar."
+        ),
+        "claude_local": (
+            "Claude når bara anslutningar på en offentlig https-adress, så "
+            "den här instansen kan inte läggas till där. Claude Code fungerar."
         ),
         "connect_cli": "Claude Code",
-        "connect_json": "Claude Desktop, Cursor och andra",
+        "connect_cli_note": (
+            "Lägger till Aura i det aktuella projektet. Lägg till --scope "
+            "user i kommandot för att få den i alla projekt."
+        ),
+        "connect_json": "Andra MCP-klienter (JSON)",
         "connect_note": (
             "Inget konto behövs. Tjänsten är skrivskyddad: sökverktygen är "
             "tillgängliga, verktyg som ändrar databasen är det inte."
@@ -604,8 +681,9 @@ TEXTS: dict[str, dict[str, Any]] = {
             "hämtningstid, så att varje svar kan kontrolleras.",
             "Svaren föreslår lämpliga nästa anrop (next_actions). Fel har en "
             "kod, en ledtråd och ett korrigerat anrop.",
-            "Den publika verktygsytan är liten: fem verktyg och instruktioner "
-            "under 1 500 tecken, så Aura tar inte upp agentens kontext.",
+            "Den publika verktygsytan är liten: högst åtta verktyg och "
+            "instruktioner under 1 500 tecken, så Aura tar inte upp agentens "
+            "kontext.",
             "Maskinläsbar beskrivning av tjänsten: {llms}.",
         ],
         "who_title": "Vem använder den",

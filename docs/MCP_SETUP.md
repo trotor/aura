@@ -9,7 +9,7 @@ Liittää voi kahdella tavalla:
 | | **Julkinen instanssi** | **Oma asennus** |
 |---|---|---|
 | Vaatii | ei mitään | repon kloonaus + venv |
-| Aineisto | ylläpidetty, ~12 900 datasettiä | oma, päivitettävissä `aura harvest` |
+| Aineisto | ylläpidetty | oma, päivitettävissä `aura harvest` |
 | Työkalut | haku ja tutkiminen | kaikki, myös kirjoittavat |
 | Rikastukset | eivät tallennu | tallentuvat omaan kantaan |
 
@@ -21,10 +21,32 @@ Liittää voi kahdella tavalla:
 
 Osoite on `https://aura.futuai.fi/mcp` — streamable HTTP, ei tunnuksia.
 
+## Claude: selain ja sovellukset
+
+**[Lisää Aura Claudeen](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Aura&connectorUrl=https%3A%2F%2Faura.futuai.fi%2Fmcp)**
+
+1. Avaa linkki. Claude avaa lisäysikkunan, jossa nimi ja osoite ovat valmiina. Käsin: [Clauden liittimet](https://claude.ai/customize/connectors) → **Add** → **Add custom connector**, ja osoitteeksi `https://aura.futuai.fi/mcp`.
+2. Paina **Continue**, jos se näkyy. Valitse kirjautumistavaksi **No sign-in** ja paina **Add**.
+3. Avaa keskustelu, paina **+** ja laita Aura päälle kohdasta **Connectors**.
+
+Ilmaisella tilillä voi olla yksi itse lisätty liitin.
+
+**Team ja Enterprise:** omistaja lisää Auran kohdassa **Organization settings → Connectors** ([valmis linkki](https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=Aura&connectorUrl=https%3A%2F%2Faura.futuai.fi%2Fmcp), tyypiksi **Web**). Sen jälkeen jäsenet ottavat sen käyttöön [omista liittimistään](https://claude.ai/customize/connectors/yours).
+
+Etäpalvelinta ei lisätä `claude_desktop_config.json`-tiedostoon. Se on omalla koneella ajettavia palvelimia varten.
+
+Ohje on tarkistettu 26.12.2026 [Anthropicin ohjeista](https://claude.com/docs/connectors/custom/add-unlisted).
+
 ## Claude Code
 
 ```bash
 claude mcp add --transport http aura https://aura.futuai.fi/mcp
+```
+
+Komento lisää Auran nykyiseen projektiin. Kaikkiin projekteihin sen saa lisäämällä `--scope user`. Maksullisella Claude-tilillä Auran voi lisätä päätteestä myös claude.ai:n liittimeksi:
+
+```bash
+claude mcp add --web aura https://aura.futuai.fi/mcp
 ```
 
 Tai lisää projektin `.mcp.json`-tiedostoon:
@@ -41,26 +63,6 @@ Tai lisää projektin `.mcp.json`-tiedostoon:
 ```
 
 Tarkista `/mcp`-komennolla että palvelin näkyy yhdistettynä.
-
-## Claude Desktop
-
-Uusissa versioissa etäpalvelin lisätään käyttöliittymästä: **Settings → Connectors → Add custom connector**, ja osoitteeksi `https://aura.futuai.fi/mcp`.
-
-Jos versiosi ei tarjoa tätä, käytä `mcp-remote`-välityspalvelinta `claude_desktop_config.json`-tiedostossa:
-
-**macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-**Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "aura": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://aura.futuai.fi/mcp"]
-    }
-  }
-}
-```
 
 ## Cursor
 
@@ -92,7 +94,7 @@ Lisää `~/.codeium/windsurf/mcp_config.json`:
 
 ## Muu MCP-yhteensopiva työkalu
 
-Aura on standardi MCP-palvelin streamable HTTP -transportilla. Anna asiakkaalle osoite:
+Aura on standardi MCP-palvelin streamable HTTP -transportilla. Anna asiakkaalle osoite ilman loppukauttaviivaa:
 
 ```
 https://aura.futuai.fi/mcp
@@ -102,14 +104,12 @@ Yhteyden voi todentaa ilman asiakasta:
 
 ```bash
 curl https://aura.futuai.fi/health
-# {"status":"ok","datasets":12912}
+# {"status":"ok","datasets":…}
 ```
 
 ## Mitä julkisesta instanssista puuttuu
 
-Instanssi ajetaan **vain luku -tilassa**, joten kantaa muokkaavat työkalut eivät ole käytössä: `enrich`, `batch_enrich`, `save_session_findings`, `suggest_yso_tags`, `harvest`, `populate_reference`, `probe_sizes`, `probe_schemas` ja `health_check`.
-
-Haku, `describe`, `query_data` ja alueanalyysi toimivat normaalisti. `log_finding` ja `list_findings` toimivat session ajan, mutta löydökset eivät tallennu pysyvästi.
+Instanssi ajetaan **vain luku -tilassa** ja julkisella työkaluprofiililla: mukana ovat haku, aineiston tutkiminen, rivien kysely ja aluetiedot. Kantaa muokkaavat työkalut (esimerkiksi `enrich`, `harvest` ja `populate_reference`) ovat vain omassa asennuksessa.
 
 Instanssia ylläpidetään erikseen eikä se seuraa tämän repon `main`-haaraa automaattisesti, joten sen aineistomäärä voi poiketa siitä mitä saat ajamalla itse.
 
@@ -203,35 +203,19 @@ uv --directory /polku/aura run aura serve
 
 # Työkalut
 
-### Haku ja tutkiminen
+Julkisen profiilin työkalut, samat julkisessa instanssissa ja omassa asennuksessa:
 
 | Työkalu | Kuvaus | Esimerkki |
 |---------|--------|-----------|
-| `search` | Hae datasettejä suodattimilla | `search("väestö", source="hri.fi", format="CSV")` |
-| `search_structured` | Hae JSON-muodossa | `search_structured("väestö", limit=5)` |
-| `describe` | Datasetin tiedot + rikastukset | `describe("hri-vaestotilasto")` |
-| `query_data` | Esikatsele tai kysele datasetin sisältöä | `query_data("ds-1", area="Tampere")` |
-| `recommend` | Suosittele datasettejä | `recommend("liikenne Helsinki")` |
-| `compare` | Vertaile datasettejä | `compare(["ds-1", "ds-2"])` |
-| `find_related` | Samankaltaiset datasetit | `find_related("hri-vaestotilasto")` |
+| `find_data` | Hae aineistoja, myös alueella | `find_data("väestö", region="Tampere")` |
+| `inspect_dataset` | Kuvaus, kentät, lisenssi, laatu ja saatavuus | `inspect_dataset("<dataset_id>")` |
+| `query_source` | Rivit suoraan lähteestä | `query_source("<dataset_id>", area="Tampere")` |
+| `area_snapshot` | Alueen hierarkia, tunnukset ja tarjolla oleva data | `area_snapshot("Tampere")` |
+| `find_related` | Samankaltaiset aineistot | `find_related("<dataset_id>")` |
 
-### Rikastaminen (vain oma asennus)
+aura.futuai.fi:ssä on lisäksi valmiit tunnusluvut: `get_facts`, `time_series` ja `compare_areas`.
 
-| Työkalu | Kuvaus | Esimerkki |
-|---------|--------|-----------|
-| `enrich` | Tallenna löydetty tieto | `enrich("ds-1", "keywords", '["sää", "lämpötila"]')` |
-| `get_enrichments_tool` | Näytä rikastukset | `get_enrichments_tool("ds-1")` |
-
-### Ylläpito
-
-| Työkalu | Kuvaus | Esimerkki |
-|---------|--------|-----------|
-| `stats` | Tilastot | `stats()` |
-| `list_organizations` | Julkaisijat | `list_organizations(limit=10)` |
-| `list_formats` | Formaatit | `list_formats()` |
-| `list_sources` | Lähteiden tila | `list_sources()` |
-| `harvest` | Hae metatiedot *(vain oma asennus)* | `harvest("avoindata.fi")` |
-| `probe_sizes` | Paikkatietojen koot *(vain oma asennus)* | `probe_sizes("gtk")` |
+Ylläpidon ja rikastamisen työkalut (`AURA_TOOL_PROFILE=admin`) on kuvattu [viitteessä](REFERENCE.md).
 
 ## Esimerkkipromptit
 
@@ -239,7 +223,7 @@ uv --directory /polku/aura run aura serve
 - "Mitä avoimia datasettejä Helsingin kaupunki tarjoaa?"
 - "Etsi ilmanlaatudataa ja kerro mitä formaatteja on saatavilla"
 - "Vertaile joukkoliikenteen datasettejä eri lähteistä"
-- "Tutki Ruokaviraston peltolohkorekisterin sisältö ja tallenna löydökset"
+- "Mikä on Kuopion työttömyysaste?"
 
 ### In English
 - "What open datasets are available about Finnish weather?"

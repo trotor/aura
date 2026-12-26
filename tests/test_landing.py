@@ -187,3 +187,51 @@ def test_llms_txt_neuvoo_kayton_ilman_mcp_asiakasta(client: TestClient) -> None:
     assert '"method":"tools/call"' in text
     assert "data:" in text
     assert "Mcp-Session-Id" in text
+
+
+INSTALL_LINK = (
+    "https://claude.ai/customize/connectors?modal=add-custom-connector"
+    "&connectorName=Aura&connectorUrl=https%3A%2F%2Ftestserver%2Fmcp"
+)
+HTTPS = {"x-forwarded-proto": "https"}
+
+
+@pytest.mark.parametrize("path,lang", [("/", "fi"), ("/en", "en"), ("/sv", "sv")])
+def test_etusivu_neuvoo_lisaamisen_claudeen(client: TestClient, path: str, lang: str) -> None:
+    """claude.ai:n asennuslinkki avaa lisäysikkunan nimi ja osoite täytettynä."""
+    body = client.get(path, headers=HTTPS).text
+    section = body.split('id="connect"')[1].split("</section>")[0]
+    assert INSTALL_LINK.replace("&", "&amp;") in section
+    assert TEXTS[lang]["claude_button"] in section
+    # Käyttäjä näkee nämä englanniksi Clauden käyttöliittymässä.
+    for label in ("Add custom connector", "No sign-in"):
+        assert label in section
+
+
+def test_claude_linkki_vain_julkisesta_osoitteesta(client: TestClient) -> None:
+    """Claude yhdistää Anthropicin pilvestä, joten oman koneen osoite ei toimi."""
+    for path in ("/", "/llms.txt"):
+        assert "add-custom-connector" not in client.get(path).text
+    assert "claude mcp add" in client.get("/").text
+
+
+def test_json_asetuksessa_on_tyyppi(client: TestClient) -> None:
+    """Ilman type-kenttää Claude Code ohittaa palvelimen virheenä."""
+    body = client.get("/", headers=HTTPS).text
+    assert '"aura": { "type": "http", "url": "https://testserver/mcp" }' in body
+
+
+def test_claude_linkin_osoite_koodataan() -> None:
+    html = landing_html(TEXTS["fi"], 'https://evil"><script>x()</script>/')
+    assert "<script>" not in "".join(str(step) for step in html["claude_steps"])
+    assert "<script>" not in html["claude_url"]
+    assert '"' not in html["claude_url"]
+
+
+def test_llms_txt_neuvoo_lisaamisen_claudeen(client: TestClient) -> None:
+    """Claude lukee tämän, kun käyttäjä pyytää lisäämään Auran."""
+    text = client.get("/llms.txt", headers=HTTPS).text
+    assert INSTALL_LINK in text
+    for label in ("Add custom connector", "No sign-in", "Organization settings"):
+        assert label in text
+    assert "claude mcp add --transport http aura https://testserver/mcp" in text

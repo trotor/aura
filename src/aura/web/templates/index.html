@@ -84,16 +84,29 @@
 <section class="connect" id="connect" aria-labelledby="connect-title">
     <h2 id="connect-title">{{ t.connect_title }}</h2>
     <p class="intro">{{ t.connect_intro }}</p>
+    <h3>{{ t.claude_title }}</h3>
+    {% if html.claude_url %}
+    <ol class="connect-steps">
+        {% for step in html.claude_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+    </ol>
+    <p><a href="{{ html.claude_url }}" class="btn btn-primary">{{ t.claude_button }}</a></p>
+    <p class="fine">{{ t.claude_plans }}</p>
+    {% else %}
+    <p>{{ t.claude_local }}</p>
+    {% endif %}
     <div class="connect-grid">
         <div>
             <h3>{{ t.connect_cli }}</h3>
 <pre><code>claude mcp add --transport http aura {{ base_url }}mcp</code></pre>
+            <p class="fine">{{ t.connect_cli_note }}</p>
         </div>
         <div>
             <h3>{{ t.connect_json }}</h3>
 <pre><code>{
   "mcpServers": {
-    "aura": { "url": "{{ base_url }}mcp" }
+    "aura": { "type": "http", "url": "{{ base_url }}mcp" }
   }
 }</code></pre>
         </div>

@@ -17,7 +17,9 @@ Julkinen palvelu osoitteessa **[aura.futuai.fi](https://aura.futuai.fi)** ei vaa
 claude mcp add --transport http aura https://aura.futuai.fi/mcp
 ```
 
-Claude Desktopissa, Cursorissa ja muissa MCP-asiakkaissa:
+Claudessa selaimessa ja sovelluksissa: **[Lisää Claudeen](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Aura&connectorUrl=https%3A%2F%2Faura.futuai.fi%2Fmcp)**, valitse *No sign-in* ja paina *Add*.
+
+Muissa MCP-asiakkaissa, esimerkiksi Cursorissa:
 
 ```json
 {

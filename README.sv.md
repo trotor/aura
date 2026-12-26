@@ -17,7 +17,9 @@ Den offentliga tjänsten på **[aura.futuai.fi](https://aura.futuai.fi)** kräve
 claude mcp add --transport http aura https://aura.futuai.fi/mcp
 ```
 
-I Claude Desktop, Cursor och andra MCP-klienter:
+I Claude på webben och i apparna: **[Lägg till i Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Aura&connectorUrl=https%3A%2F%2Faura.futuai.fi%2Fmcp)**, välj *No sign-in* och klicka på *Add*.
+
+I andra MCP-klienter, till exempel Cursor:
 
 ```json
 {

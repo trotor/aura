@@ -162,7 +162,7 @@ Julkaisijalle ja ylläpitäjälle: metatiedon laatu ja resurssien saatavuus. Kai
 Saatavuusraportti ei aja tarkistuksia; ne ajetaan ylläpidossa (`aura health`), ja raportti kertoo milloin viimeksi.
 
 ```json
-{ "mcpServers": { "aura-laatu": { "url": "https://<instanssi>/mcp/laatu" } } }
+{ "mcpServers": { "aura-laatu": { "type": "http", "url": "https://<instanssi>/mcp/laatu" } } }
 ```
 
 ### Admin-profiili (`AURA_TOOL_PROFILE=admin`)

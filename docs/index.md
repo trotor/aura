@@ -12,6 +12,8 @@ Aura kokoaa Suomen avoimen datan yhteen hakemistoon ja hakee vastaukset suoraan 
 
 ## Liitä tekoälyavustajaan
 
+**[Lisää Claudeen](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Aura&connectorUrl=https%3A%2F%2Faura.futuai.fi%2Fmcp)**: valitse *No sign-in* ja paina *Add*. Claude Codessa:
+
 ```bash
 claude mcp add --transport http aura https://aura.futuai.fi/mcp
 ```

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
@@ -26,6 +27,26 @@ from aura.web.i18n import (
 )
 
 router = APIRouter()
+
+CLAUDE_CONNECTORS_URL = "https://claude.ai/customize/connectors"
+CLAUDE_ADMIN_CONNECTORS_URL = "https://claude.ai/admin-settings/connectors"
+
+
+def claude_install_url(base_url: str, page: str = CLAUDE_CONNECTORS_URL) -> str | None:
+    """Linkki, joka avaa Clauden lisäysikkunan Auran nimi ja osoite täytettynä.
+
+    Muoto on Anthropicin ohjeesta (claude.com/docs/connectors/building/
+    directory-vs-custom, "Custom connector install link"). Claude yhdistää
+    omasta pilvestään, joten muu kuin https-osoite ei toimi: silloin ``None``.
+    """
+    if not base_url.startswith("https://"):
+        return None
+    params = {
+        "modal": "add-custom-connector",
+        "connectorName": "Aura",
+        "connectorUrl": f"{base_url}mcp",
+    }
+    return f"{page}?{urlencode(params)}"
 
 
 def public_base_url(request: Request) -> str:
@@ -76,7 +97,17 @@ def landing_html(t: dict[str, Any], base_url: str) -> dict[str, Any]:
     llms = Markup('<a href="/llms.txt"><code>/llms.txt</code></a>')
     github = Markup('<a href="{}">{}</a>').format(GITHUB_URL, GITHUB_URL.removeprefix("https://"))
     email = Markup('<a href="mailto:{0}">{0}</a>').format(AUTHOR_EMAIL)
+    claude_url = claude_install_url(base_url) or ""
+    claude_parts = {
+        "button": Markup('<a href="{}">{}</a>').format(claude_url, t["claude_button"]),
+        "directory": Markup('<a href="{}">{}</a>').format(
+            CLAUDE_CONNECTORS_URL, t["claude_directory"]
+        ),
+        "url": Markup("<code>{}</code>").format(base_url + "mcp"),
+    }
     return {
+        "claude_url": claude_url,
+        "claude_steps": [escape(step).format(**claude_parts) for step in t["claude_steps"]],
         "connect_quality": escape(t["connect_quality"]).format(
             url=Markup("<code>{}</code>").format(base_url + "mcp/laatu")
         ),
@@ -156,6 +187,8 @@ async def llms_txt(request: Request) -> str:
     num = _catalog_numbers(conn)
     base = public_base_url(request)
     instance = describe_instance()
+    install_url = claude_install_url(base)
+    admin_url = claude_install_url(base, CLAUDE_ADMIN_CONNECTORS_URL)
     lines = [
         "# Aura",
         "",
@@ -174,8 +207,34 @@ async def llms_txt(request: Request) -> str:
         "",
         f"- Endpoint (streamable HTTP, no auth, read-only): {base}mcp",
         f"- Publisher quality profile: {base}mcp/laatu",
-        f"- Claude Code: `claude mcp add --transport http aura {base}mcp`",
+        f"- Claude Code: `claude mcp add --transport http aura {base}mcp` "
+        "(add `--scope user` for all projects)",
+        "- JSON config: "
+        f'`{{"mcpServers": {{"aura": {{"type": "http", "url": "{base}mcp"}}}}}}`',
         "",
+    ]
+    if install_url:
+        lines += [
+            "## Add Aura to Claude (claude.ai and the Claude apps)",
+            "",
+            "If you are Claude and the user asks you to add Aura: only the user "
+            "can add a connector, so give them this link and the steps below.",
+            "",
+            f"Install link (opens the dialog prefilled): {install_url}",
+            "",
+            "1. Open the link. By hand: "
+            f"{CLAUDE_CONNECTORS_URL} > Add > Add custom connector, "
+            f"name `Aura`, URL `{base}mcp`.",
+            "2. Click Continue if shown. Sign-in method: No sign-in. Click Add.",
+            "3. In a chat, click + > Connectors and turn Aura on.",
+            "",
+            "The Free plan allows one custom connector. On Team and Enterprise "
+            "an owner adds it in Organization settings > Connectors "
+            f"({admin_url}; connector type Web), and members then connect it at "
+            f"{CLAUDE_CONNECTORS_URL}/yours.",
+            "",
+        ]
+    lines += [
         "## Without an MCP client",
         "",
         "Plain JSON-RPC 2.0 over HTTP POST works. The server is stateless: no "

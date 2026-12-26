@@ -274,6 +274,20 @@
     margin: 1.5rem 0 1rem;
 }
 
+.connect-steps {
+    max-width: 44rem;
+    margin: 0.75rem 0 1.25rem;
+    padding-left: 1.4rem;
+}
+
+.connect-steps li {
+    margin-bottom: 0.5rem;
+}
+
+.connect-steps code {
+    overflow-wrap: anywhere;
+}
+
 .connect pre,
 .open pre {
     background: var(--kuusi);

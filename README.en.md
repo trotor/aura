@@ -17,7 +17,9 @@ The public service at **[aura.futuai.fi](https://aura.futuai.fi)** needs no acco
 claude mcp add --transport http aura https://aura.futuai.fi/mcp
 ```
 
-In Claude Desktop, Cursor and other MCP clients:
+In Claude on the web and in the apps: **[Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Aura&connectorUrl=https%3A%2F%2Faura.futuai.fi%2Fmcp)**, choose *No sign-in* and click *Add*.
+
+In other MCP clients such as Cursor:
 
 ```json
 {
