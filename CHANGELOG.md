@@ -18,7 +18,9 @@ neljännes koko katalogista.
 - **Lisää Claudeen**: etusivulla, `/llms.txt`:ssä ja ohjeissa on linkki, joka
   avaa Clauden lisäysikkunan Auran nimi ja osoite täytettynä, sekä vaiheet
   claude.ai:hin, Team- ja Enterprise-tileille ja Claude Codeen. JSON-esimerkistä
-  puuttui `"type": "http"`, jota ilman Claude Code ohittaa palvelimen
+  puuttui `"type": "http"`, jota ilman Claude Code ohittaa palvelimen. Painikkeen
+  vieressä on esimerkkikysymykset ja tieto siitä, että käyttäjä vahvistaa
+  lisäyksen itse, ja MCP-osoitteen voi kopioida muihin sovelluksiin
 - **Vaalitulokset riveinä**: `query_source` lukee oikeusministeriön zipatut
   tulostiedostot (isoin 42 Mt pakattuna) virtana ja suodattaa lennossa.
   Tiedostoissa ei ole otsikoita, joten sarakkeet nimetään ministeriön

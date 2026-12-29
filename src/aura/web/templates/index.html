@@ -86,16 +86,36 @@
     <p class="intro">{{ t.connect_intro }}</p>
     <h3>{{ t.claude_title }}</h3>
     {% if html.claude_url %}
+    <div class="claude-add">
+        <div>
+            <p><a href="{{ html.claude_url }}" class="btn btn-primary">{{ t.claude_button }}</a></p>
+            <p class="fine">{{ t.claude_confirm }}</p>
+        </div>
+        <div>
+            <p>{{ t.claude_ask }}</p>
+            <ul class="plain">
+                {% for question in t.claude_questions %}
+                <li>{{ question }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
     <ol class="connect-steps">
         {% for step in html.claude_steps %}
         <li>{{ step }}</li>
         {% endfor %}
     </ol>
-    <p><a href="{{ html.claude_url }}" class="btn btn-primary">{{ t.claude_button }}</a></p>
     <p class="fine">{{ t.claude_plans }}</p>
     {% else %}
     <p>{{ t.claude_local }}</p>
     {% endif %}
+    <h3 id="mcp-address-title">{{ t.address_title }}</h3>
+    <p class="mcp-address">
+        <code id="mcp-address">{{ base_url }}mcp</code>
+        <button type="button" class="btn btn-quiet" data-copy="mcp-address" data-copied="{{ t.copied_label }}" aria-describedby="mcp-address-title" hidden>{{ t.copy_label }}</button>
+        <span class="visually-hidden" role="status"></span>
+    </p>
+    <p class="fine">{{ t.address_note }}</p>
     <div class="connect-grid">
         <div>
             <h3>{{ t.connect_cli }}</h3>
@@ -111,7 +131,7 @@
 }</code></pre>
         </div>
     </div>
-    <p class="fine">{{ t.connect_note }} Endpoint: <code>{{ base_url }}mcp</code></p>
+    <p class="fine">{{ t.connect_note }}</p>
     <p class="fine">{{ html.connect_quality }}</p>
 </section>
 
@@ -266,4 +286,8 @@ aura serve --http</code></pre>
 </section>
 
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/copy.js" defer></script>
 {% endblock %}

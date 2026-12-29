@@ -134,6 +134,20 @@ TEXTS: dict[str, dict[str, Any]] = {
         ),
         "claude_title": "Claude: selain ja sovellukset",
         "claude_button": "Lisää Claudeen",
+        "claude_ask": (
+            "Kun Aura on lisätty, voit kysyä Claudelta Suomen avoimesta "
+            "datasta tavallisella kielellä. Claude hakee luvut ja aineistot "
+            "Auran kautta ja kertoo lähteen."
+        ),
+        "claude_questions": [
+            "Mikä on Kuopion työttömyysaste?",
+            "Miten Tampereen väkiluku on muuttunut kymmenessä vuodessa?",
+            "Mitä avointa dataa Turun pyöräteistä on?",
+        ],
+        "claude_confirm": (
+            "Linkki vain täyttää lomakkeen. Vahvistat lisäyksen itse "
+            "Claudessa, eikä mitään lisätä ennen sitä."
+        ),
         "claude_steps": [
             "Paina {button}. Claude avaa lisäysikkunan, jossa nimi ja osoite "
             "ovat valmiina. Käsin sama löytyy {directory}: Add → Add custom "
@@ -141,7 +155,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             "Paina Continue, jos se näkyy. Valitse kirjautumistavaksi No "
             "sign-in ja paina Add.",
             "Avaa keskustelu, paina + ja laita Aura päälle kohdasta "
-            "Connectors. Kysy vaikka: Mikä on Kuopion työttömyysaste?",
+            "Connectors.",
         ],
         "claude_directory": "Clauden liittimistä",
         "claude_plans": (
@@ -160,6 +174,13 @@ TEXTS: dict[str, dict[str, Any]] = {
             "lisäämällä komentoon --scope user."
         ),
         "connect_json": "Muut MCP-asiakkaat (JSON)",
+        "address_title": "MCP-osoite muihin tekoälysovelluksiin",
+        "address_note": (
+            "Liitä osoite sovellukseen, joka tukee MCP-etäpalvelimia "
+            "(streamable HTTP). Kirjautumista ei tarvita."
+        ),
+        "copy_label": "Kopioi",
+        "copied_label": "Kopioitu",
         "connect_note": (
             "Ei vaadi tunnuksia. Palvelu on vain luku: hakutyökalut ovat "
             "käytössä, kantaa muokkaavat eivät."
@@ -388,14 +409,27 @@ TEXTS: dict[str, dict[str, Any]] = {
         ),
         "claude_title": "Claude: web and apps",
         "claude_button": "Add to Claude",
+        "claude_ask": (
+            "Once Aura is added, you can ask Claude about Finland’s open data "
+            "in plain language. Claude fetches the figures and datasets "
+            "through Aura and tells you the source."
+        ),
+        "claude_questions": [
+            "What is the unemployment rate in Kuopio?",
+            "How has the population of Tampere changed in ten years?",
+            "What open data is there on cycling in Helsinki?",
+        ],
+        "claude_confirm": (
+            "The link only fills in the form. You confirm the addition "
+            "yourself in Claude, and nothing is added before that."
+        ),
         "claude_steps": [
             "Click {button}. Claude opens a dialog with the name and address "
             "filled in. To do it by hand, go to {directory}: Add → Add custom "
             "connector, and enter {url}.",
             "Click Continue if you see it. Choose No sign-in as the sign-in "
             "method and click Add.",
-            "Open a chat, click + and turn Aura on under Connectors. Try "
-            "asking: What is the unemployment rate in Kuopio?",
+            "Open a chat, click + and turn Aura on under Connectors.",
         ],
         "claude_directory": "Claude’s connectors",
         "claude_plans": (
@@ -414,6 +448,13 @@ TEXTS: dict[str, dict[str, Any]] = {
             "add --scope user to the command."
         ),
         "connect_json": "Other MCP clients (JSON)",
+        "address_title": "MCP address for other AI apps",
+        "address_note": (
+            "Paste the address into any app that supports remote MCP servers "
+            "(streamable HTTP). No sign-in needed."
+        ),
+        "copy_label": "Copy",
+        "copied_label": "Copied",
         "connect_note": (
             "No account needed. The service is read-only: search tools are "
             "available, tools that modify the database are not."
@@ -639,14 +680,27 @@ TEXTS: dict[str, dict[str, Any]] = {
         ),
         "claude_title": "Claude: webben och apparna",
         "claude_button": "Lägg till i Claude",
+        "claude_ask": (
+            "När Aura är tillagd kan du fråga Claude om Finlands öppna data "
+            "på vanligt språk. Claude hämtar siffrorna och datamängderna via "
+            "Aura och anger källan."
+        ),
+        "claude_questions": [
+            "Hur hög är arbetslösheten i Vasa?",
+            "Hur har Tammerfors folkmängd förändrats på tio år?",
+            "Vilka öppna data finns det om luftkvaliteten i Helsingfors?",
+        ],
+        "claude_confirm": (
+            "Länken fyller bara i formuläret. Du bekräftar själv i Claude, "
+            "och inget läggs till innan dess."
+        ),
         "claude_steps": [
             "Klicka på {button}. Claude öppnar en dialog där namn och adress "
             "redan är ifyllda. För hand gör du det bland {directory}: Add → "
             "Add custom connector, med adressen {url}.",
             "Klicka på Continue om den visas. Välj No sign-in som "
             "inloggningssätt och klicka på Add.",
-            "Öppna en chatt, klicka på + och slå på Aura under Connectors. "
-            "Fråga till exempel: Hur hög är arbetslösheten i Vasa?",
+            "Öppna en chatt, klicka på + och slå på Aura under Connectors.",
         ],
         "claude_directory": "Claudes anslutningar",
         "claude_plans": (
@@ -665,6 +719,13 @@ TEXTS: dict[str, dict[str, Any]] = {
             "user i kommandot för att få den i alla projekt."
         ),
         "connect_json": "Andra MCP-klienter (JSON)",
+        "address_title": "MCP-adress för andra AI-appar",
+        "address_note": (
+            "Klistra in adressen i en app som stöder MCP-fjärrservrar "
+            "(streamable HTTP). Ingen inloggning behövs."
+        ),
+        "copy_label": "Kopiera",
+        "copied_label": "Kopierad",
         "connect_note": (
             "Inget konto behövs. Tjänsten är skrivskyddad: sökverktygen är "
             "tillgängliga, verktyg som ändrar databasen är det inte."

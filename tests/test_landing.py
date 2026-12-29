@@ -208,6 +208,33 @@ def test_etusivu_neuvoo_lisaamisen_claudeen(client: TestClient, path: str, lang:
         assert label in section
 
 
+@pytest.mark.parametrize("path,lang", [("/", "fi"), ("/en", "en"), ("/sv", "sv")])
+def test_painikkeen_vieressa_kysymykset_ja_vahvistus(
+    client: TestClient, path: str, lang: str
+) -> None:
+    """Käyttäjä näkee ennen klikkausta mitä saa ja että hän vahvistaa itse."""
+    body = client.get(path, headers=HTTPS).text
+    box = body.split('class="claude-add"')[1].split('class="connect-steps"')[0]
+    assert INSTALL_LINK.replace("&", "&amp;") in box
+    assert TEXTS[lang]["claude_confirm"] in box
+    assert TEXTS[lang]["claude_ask"] in box
+    for question in TEXTS[lang]["claude_questions"]:
+        assert question in box
+    assert TEXTS[lang]["claude_plans"] in body
+
+
+@pytest.mark.parametrize("headers,scheme", [(HTTPS, "https"), ({}, "http")])
+def test_mcp_osoite_on_kopioitavissa(
+    client: TestClient, headers: dict[str, str], scheme: str
+) -> None:
+    """Osoite on tekstinä sivulla; painike tulee näkyviin vasta skriptillä."""
+    body = client.get("/", headers=headers).text
+    assert f'<code id="mcp-address">{scheme}://testserver/mcp</code>' in body
+    button = body.split('data-copy="mcp-address"')[1].split("</button>")[0]
+    assert button.endswith(f" hidden>{TEXTS['fi']['copy_label']}")
+    assert client.get("/static/js/copy.js").status_code == 200
+
+
 def test_claude_linkki_vain_julkisesta_osoitteesta(client: TestClient) -> None:
     """Claude yhdistää Anthropicin pilvestä, joten oman koneen osoite ei toimi."""
     for path in ("/", "/llms.txt"):
